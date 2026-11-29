@@ -1,0 +1,483 @@
+import Phaser from "phaser";
+import { CARD_BACK, Card } from "../game/cards";
+import { CardActions, GameState, MAX_HEALTH } from "../game/gameState";
+import { seededRng } from "../game/shuffle";
+import { Button } from "../ui/Button";
+import { ActionName, CardView, drawShadow, drawSlot } from "../ui/CardView";
+import { BUTTON_COLORS, COLORS, FONT, HEIGHT, LAYOUT, PILE_SCALE, ROOM_SCALE, WIDTH } from "../ui/theme";
+
+type Point = { x: number; y: number };
+
+const NO_ACTIONS: CardActions = { attack: false, heal: false, tank: false, equip: false };
+const RANK: Record<number, string> = { 11: "J", 12: "Q", 13: "K", 14: "A" };
+const rank = (v: number) => RANK[v] ?? String(v);
+
+interface FlyOptions {
+  fromScale: number;
+  toScale: number;
+  /** Texture to flip to halfway through the flight. */
+  flipTo?: string;
+  delay?: number;
+  duration?: number;
+}
+
+/**
+ * Port of Level.cs + level.tscn. GameState holds the rules; this scene draws it,
+ * animates the cards between piles and locks input while animations run.
+ */
+export class LevelScene extends Phaser.Scene {
+  private state!: GameState;
+  private busy = false;
+
+  private cards: CardView[] = [];
+  private table!: Phaser.GameObjects.Graphics;
+  private deckImages: Phaser.GameObjects.Image[] = [];
+  private discardImage!: Phaser.GameObjects.Image;
+  private weaponImage!: Phaser.GameObjects.Image;
+  private slainImages: Phaser.GameObjects.Image[] = [];
+  private deckCount!: Phaser.GameObjects.Text;
+  private discardCount!: Phaser.GameObjects.Text;
+  private deckLabel!: Phaser.GameObjects.Text;
+  private discardLabel!: Phaser.GameObjects.Text;
+  private runButton!: Button;
+  private dealButton!: Button;
+  private heart!: Phaser.GameObjects.Image;
+  private healthText!: Phaser.GameObjects.Text;
+  private hintText!: Phaser.GameObjects.Text;
+  private weaponInfo!: Phaser.GameObjects.Text;
+  private overlay?: Phaser.GameObjects.Container;
+
+  constructor() {
+    super("level");
+  }
+
+  create(): void {
+    // ?seed=123 gives a reproducible deck (handy for testing and sharing a deal).
+    const seed = new URLSearchParams(location.search).get("seed");
+    this.state = new GameState(seed ? seededRng(Number(seed)) : undefined);
+    if (import.meta.env.DEV) (window as unknown as { scoundrel: GameState }).scoundrel = this.state;
+    this.add.image(0, 0, "felt").setOrigin(0);
+    this.table = this.add.graphics();
+
+    this.createDeck();
+    this.createHud();
+    this.createRoom();
+    this.createWeaponArea();
+
+    new Button(this, LAYOUT.newGame.x, LAYOUT.newGame.y, "New Game", {
+      width: 260,
+      height: 76,
+      fontSize: 34,
+      color: BUTTON_COLORS.neutral,
+      onClick: () => void this.newGame(),
+    });
+    this.add
+      .text(WIDTH - 16, HEIGHT - 14, `v${__APP_VERSION__}`, { fontFamily: FONT, fontSize: "20px", color: COLORS.textDim })
+      .setOrigin(1, 1)
+      .setAlpha(0.6);
+
+    void this.withLock(() => this.animateDeal([0, 1, 2, 3]));
+  }
+
+  // ---------------------------------------------------------------- layout
+
+  private createDeck(): void {
+    const { x, y } = LAYOUT.deck;
+    for (let i = 2; i >= 0; i--) {
+      this.deckImages.push(this.add.image(x - i * 3, y - i * 3, CARD_BACK).setScale(PILE_SCALE));
+    }
+    this.deckImages.reverse(); // [top, middle, bottom]
+    const style = { fontFamily: FONT, color: "#24324a", align: "center" };
+    this.deckLabel = this.add.text(x, y - 22, "DUNGEON", { ...style, fontSize: "20px" }).setOrigin(0.5);
+    this.deckCount = this.add.text(x, y + 14, "", { ...style, fontSize: "40px", fontStyle: "bold" }).setOrigin(0.5);
+
+    const btn = { width: 180, height: 74, fontSize: 34 };
+    this.runButton = new Button(this, LAYOUT.runButton.x, LAYOUT.runButton.y, "Run", {
+      ...btn,
+      color: BUTTON_COLORS.run,
+      onClick: () => void this.run(),
+    });
+    this.dealButton = new Button(this, LAYOUT.dealButton.x, LAYOUT.dealButton.y, "Deal", {
+      ...btn,
+      color: BUTTON_COLORS.deal,
+      onClick: () => void this.deal(),
+    });
+  }
+
+  private createHud(): void {
+    const { x, y } = LAYOUT.heart;
+    this.heart = this.add.image(x, y, "heart").setDisplaySize(300, 300);
+    this.healthText = this.add
+      .text(x, y - 10, "", { fontFamily: FONT, fontSize: "56px", fontStyle: "bold", color: "#ffffff" })
+      .setOrigin(0.5)
+      .setShadow(0, 4, "rgba(80,0,0,0.6)", 0);
+    this.add
+      .text(x, y + 72, `HEALTH / ${MAX_HEALTH}`, { fontFamily: FONT, fontSize: "20px", color: COLORS.textDim })
+      .setOrigin(0.5);
+
+    this.hintText = this.add
+      .text(WIDTH / 2, LAYOUT.hint.y, "", { fontFamily: FONT, fontSize: "28px", color: COLORS.text })
+      .setOrigin(0.5)
+      .setShadow(0, 2, "rgba(0,0,0,0.5)", 0);
+  }
+
+  private createRoom(): void {
+    for (let i = 0; i < 4; i++) {
+      this.cards.push(new CardView(this, LAYOUT.slotX(i), LAYOUT.roomY, (a) => void this.play(i, a)));
+    }
+  }
+
+  private createWeaponArea(): void {
+    const labelStyle = { fontFamily: FONT, fontSize: "22px", color: COLORS.textDim };
+    this.add.text(LAYOUT.weapon.x - 73, LAYOUT.weaponLabelY, "WEAPON & SLAIN", labelStyle).setOrigin(0, 0.5);
+    this.weaponImage = this.add.image(LAYOUT.weapon.x, LAYOUT.weapon.y, CARD_BACK).setScale(ROOM_SCALE);
+    this.weaponInfo = this.add
+      .text(LAYOUT.weapon.x - 73, LAYOUT.weapon.y + 130, "", { fontFamily: FONT, fontSize: "24px", color: COLORS.text })
+      .setOrigin(0, 0.5);
+
+    const { x, y } = LAYOUT.discard;
+    this.discardImage = this.add.image(x, y, CARD_BACK).setScale(ROOM_SCALE);
+    const style = { fontFamily: FONT, color: "#24324a", align: "center" };
+    this.discardLabel = this.add.text(x, y - 24, "DISCARD", { ...style, fontSize: "22px" }).setOrigin(0.5);
+    this.discardCount = this.add.text(x, y + 14, "", { ...style, fontSize: "44px", fontStyle: "bold" }).setOrigin(0.5);
+  }
+
+  private slainPos(index: number, count: number): Point {
+    const spacing = Math.min(58, 330 / Math.max(count, 1));
+    return { x: LAYOUT.weapon.x + (index + 1) * spacing, y: LAYOUT.weapon.y + (index + 1) * 4 };
+  }
+
+  private slotPos(i: number): Point {
+    return { x: LAYOUT.slotX(i), y: LAYOUT.roomY };
+  }
+
+  // ---------------------------------------------------------------- render
+
+  /** Draw everything from GameState. Controls are only shown when no animation is running. */
+  private refresh(): void {
+    const { state } = this;
+    const { board } = state;
+    const controls = !this.busy;
+
+    board.room.forEach((card, i) => {
+      const actions = controls ? state.actionsFor(i) : NO_ACTIONS;
+      this.cards[i].show(card, actions, (a) => state.preview(i, a));
+    });
+    this.runButton.setEnabled(controls && state.canRun);
+    this.dealButton.setEnabled(controls && state.canDeal);
+
+    // Table spots: deck, discard and weapon outlines/shadows.
+    this.table.clear();
+    const deckEmpty = board.remaining === 0;
+    if (deckEmpty) drawSlot(this.table, LAYOUT.deck.x, LAYOUT.deck.y, PILE_SCALE);
+    else drawShadow(this.table, LAYOUT.deck.x - 6, LAYOUT.deck.y - 6, PILE_SCALE);
+    this.deckImages.forEach((img, i) => img.setVisible(board.remaining > i * 12));
+    this.deckLabel.setVisible(!deckEmpty);
+    this.deckCount.setText(String(board.remaining)).setVisible(!deckEmpty);
+
+    const discardEmpty = board.discarded === 0;
+    if (discardEmpty) drawSlot(this.table, LAYOUT.discard.x, LAYOUT.discard.y, ROOM_SCALE);
+    else drawShadow(this.table, LAYOUT.discard.x, LAYOUT.discard.y, ROOM_SCALE);
+    this.discardImage.setVisible(!discardEmpty);
+    this.discardLabel.setVisible(!discardEmpty);
+    this.discardCount.setText(String(board.discarded)).setVisible(!discardEmpty);
+
+    if (board.weapon) {
+      drawShadow(this.table, LAYOUT.weapon.x, LAYOUT.weapon.y, ROOM_SCALE);
+      this.weaponImage.setTexture(board.weapon.key).setVisible(true);
+    } else {
+      drawSlot(this.table, LAYOUT.weapon.x, LAYOUT.weapon.y, ROOM_SCALE);
+      this.weaponImage.setVisible(false);
+    }
+    this.renderSlain(board.slain);
+    this.weaponInfo.setText(this.weaponText());
+
+    this.healthText.setText(String(state.health));
+    this.hintText.setText(this.hint());
+  }
+
+  private renderSlain(slain: Card[]): void {
+    while (this.slainImages.length < slain.length) {
+      this.slainImages.push(this.add.image(0, 0, CARD_BACK).setScale(ROOM_SCALE));
+    }
+    this.slainImages.forEach((img, k) => {
+      const card = slain[k];
+      img.setVisible(card !== undefined);
+      if (!card) return;
+      const p = this.slainPos(k, slain.length);
+      img.setTexture(card.key).setPosition(p.x, p.y).setDepth(1 + k);
+    });
+  }
+
+  private weaponText(): string {
+    const { weapon, lastSlain } = this.state.board;
+    if (!weapon) return "No weapon - fight barehanded";
+    const limit = lastSlain ? `  ·  hits ${rank(lastSlain.value)} or lower` : "  ·  hits anything";
+    return `Power ${weapon.value}${limit}`;
+  }
+
+  private hint(): string {
+    const { state } = this;
+    if (state.status !== "playing") return "";
+    if (state.awaitingDeal) return "Room cleared - deal the next one";
+    const n = state.cardsToFace;
+    if (state.board.remaining === 0) return `Last room - ${n} card${n === 1 ? "" : "s"} to go`;
+    if (state.canRun) return "Face 3 cards, or run from this room";
+    if (state.board.activeCount === 4) return "Face 3 cards - no running twice in a row";
+    return `Face ${n} more card${n === 1 ? "" : "s"}`;
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  private async withLock(fn: () => Promise<void>): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.refresh();
+    try {
+      await fn();
+    } finally {
+      this.busy = false;
+      this.refresh();
+    }
+  }
+
+  private play(index: number, action: ActionName): Promise<void> {
+    return this.withLock(async () => {
+      const { state } = this;
+      const { board } = state;
+      const card = board.room[index]!;
+      const oldWeapon = board.weapon;
+      const oldSlain = [...board.slain];
+      const hpBefore = state.health;
+
+      state[action](index);
+
+      // Keep the old weapon pile on screen until it has flown away.
+      this.cards[index].show(null, NO_ACTIONS, () => 0);
+      const from = this.slotPos(index);
+      const discard = LAYOUT.discard;
+      const toDiscard = { fromScale: ROOM_SCALE, toScale: ROOM_SCALE, flipTo: CARD_BACK };
+      const flights: Promise<void>[] = [];
+
+      if (action === "equip") {
+        this.weaponImage.setVisible(false);
+        this.slainImages.forEach((img) => img.setVisible(false));
+        if (oldWeapon) flights.push(this.fly(oldWeapon.key, LAYOUT.weapon, discard, toDiscard));
+        oldSlain.forEach((c, k) =>
+          flights.push(this.fly(c.key, this.slainPos(k, oldSlain.length), discard, { ...toDiscard, delay: 40 * (k + 1) })),
+        );
+        flights.push(
+          this.fly(card.key, from, LAYOUT.weapon, { fromScale: ROOM_SCALE, toScale: ROOM_SCALE, delay: oldWeapon ? 140 : 0 }),
+        );
+      } else if (action === "attack") {
+        const n = board.slain.length;
+        flights.push(this.fly(card.key, from, this.slainPos(n - 1, n), { fromScale: ROOM_SCALE, toScale: ROOM_SCALE }));
+      } else {
+        flights.push(this.fly(card.key, from, discard, { ...toDiscard, duration: 380 }));
+      }
+
+      await Promise.all(flights);
+      this.refresh();
+      this.healthFeedback(state.health - hpBefore);
+      if (state.status !== "playing") {
+        await this.wait(action === "heal" ? 300 : 650);
+        this.showGameOver();
+      }
+    });
+  }
+
+  private deal(): Promise<void> {
+    return this.withLock(async () => {
+      const before = this.state.board.room.map((c) => c !== null);
+      this.state.deal();
+      await this.animateDeal(before.flatMap((had, i) => (had ? [] : [i])));
+    });
+  }
+
+  private run(): Promise<void> {
+    return this.withLock(async () => {
+      const room = [...this.state.board.room];
+      this.state.run();
+      await this.gather(room.map((c, i) => (c ? { card: c, from: this.slotPos(i), scale: ROOM_SCALE } : null)));
+      await this.animateDeal([0, 1, 2, 3]);
+    });
+  }
+
+  private newGame(): Promise<void> {
+    return this.withLock(async () => {
+      const { board } = this.state;
+      const visible = [
+        ...board.room.map((c, i) => (c ? { card: c, from: this.slotPos(i), scale: ROOM_SCALE } : null)),
+        board.weapon ? { card: board.weapon, from: LAYOUT.weapon, scale: ROOM_SCALE } : null,
+        ...board.slain.map((c, k) => ({ card: c, from: this.slainPos(k, board.slain.length), scale: ROOM_SCALE })),
+      ];
+      await this.hideGameOver();
+      this.state.newGame();
+      this.weaponImage.setVisible(false);
+      this.slainImages.forEach((img) => img.setVisible(false));
+      await this.gather(visible);
+      await this.animateDeal([0, 1, 2, 3]);
+    });
+  }
+
+  // ---------------------------------------------------------------- animation
+
+  /** Fly cards face down back onto the deck. */
+  private async gather(items: ({ card: Card; from: Point; scale: number } | null)[]): Promise<void> {
+    this.refresh();
+    // Hide the target slots so cards do not appear before they arrive.
+    this.cards.forEach((c) => c.show(null, NO_ACTIONS, () => 0));
+    await Promise.all(
+      items.flatMap((it, n) =>
+        it
+          ? [this.fly(it.card.key, it.from, LAYOUT.deck, { fromScale: it.scale, toScale: PILE_SCALE, flipTo: CARD_BACK, delay: n * 50 })]
+          : [],
+      ),
+    );
+  }
+
+  /** Deal face-down cards from the deck into the given slots and flip them over. */
+  private async animateDeal(slots: number[]): Promise<void> {
+    this.refresh();
+    const room = this.state.board.room;
+    const targets = slots.filter((i) => room[i] !== null);
+    targets.forEach((i) => this.cards[i].show(null, NO_ACTIONS, () => 0));
+    await Promise.all(
+      targets.map((i, n) =>
+        this.fly(CARD_BACK, LAYOUT.deck, this.slotPos(i), {
+          fromScale: PILE_SCALE,
+          toScale: ROOM_SCALE,
+          flipTo: room[i]!.key,
+          delay: n * 110,
+          duration: 360,
+        }).then(() => this.cards[i].show(room[i], NO_ACTIONS, () => 0)),
+      ),
+    );
+  }
+
+  private fly(key: string, from: Point, to: Point, opts: FlyOptions): Promise<void> {
+    const { fromScale, toScale, flipTo, delay = 0, duration = 320 } = opts;
+    const img = this.add.image(from.x, from.y, key).setScale(fromScale).setDepth(50);
+    let flipped = false;
+    return new Promise((resolve) => {
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        delay,
+        duration,
+        ease: "Cubic.easeInOut",
+        onUpdate: (tween) => {
+          const t = tween.getValue() ?? 0;
+          const s = Phaser.Math.Linear(fromScale, toScale, t);
+          const lift = Math.sin(Math.PI * t) * 0.12 * s;
+          img.setPosition(Phaser.Math.Linear(from.x, to.x, t), Phaser.Math.Linear(from.y, to.y, t) - Math.sin(Math.PI * t) * 30);
+          if (flipTo) {
+            if (!flipped && t >= 0.5) {
+              img.setTexture(flipTo);
+              flipped = true;
+            }
+            img.setScale((s + lift) * Math.abs(Math.cos(Math.PI * t)), s + lift);
+          } else {
+            img.setScale(s + lift);
+          }
+        },
+        onComplete: () => {
+          img.destroy();
+          resolve();
+        },
+      });
+    });
+  }
+
+  private healthFeedback(delta: number): void {
+    if (delta === 0) return;
+    const { x, y } = LAYOUT.heart;
+    const text = this.add
+      .text(x, y - 40, delta > 0 ? `+${delta}` : String(delta), {
+        fontFamily: FONT,
+        fontSize: "52px",
+        fontStyle: "bold",
+        color: delta > 0 ? COLORS.heal : COLORS.damage,
+      })
+      .setOrigin(0.5)
+      .setDepth(60)
+      .setShadow(0, 4, "rgba(0,0,0,0.6)", 0);
+    this.tweens.add({ targets: text, y: y - 130, alpha: 0, duration: 1000, ease: "Cubic.easeOut", onComplete: () => text.destroy() });
+
+    const base = this.heart.scaleX;
+    this.tweens.add({ targets: this.heart, scale: base * 1.15, duration: 110, yoyo: true, ease: "Quad.easeOut", onComplete: () => this.heart.setScale(base) });
+    if (delta < 0) this.cameras.main.shake(160, Math.min(0.002 + -delta * 0.0007, 0.012));
+  }
+
+  private wait(ms: number): Promise<void> {
+    return new Promise((resolve) => this.time.delayedCall(ms, resolve));
+  }
+
+  // ---------------------------------------------------------------- game over
+
+  private showGameOver(): void {
+    const { state } = this;
+    const won = state.status === "won";
+    const cx = WIDTH / 2;
+    const cy = HEIGHT / 2 - 40;
+
+    const dim = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.6).setOrigin(0).setInteractive();
+    const panel = this.add.graphics();
+    panel.fillStyle(0x000000, 0.35).fillRoundedRect(cx - 270, cy - 220 + 10, 540, 440, 22);
+    panel.fillStyle(0x17291f, 1).fillRoundedRect(cx - 270, cy - 220, 540, 440, 22);
+    panel.lineStyle(4, won ? 0xf2c14e : 0xc2414b, 1).strokeRoundedRect(cx - 270, cy - 220, 540, 440, 22);
+
+    const title = this.add
+      .text(cx, cy - 140, won ? "You Win!" : "You Died", {
+        fontFamily: FONT,
+        fontSize: "76px",
+        fontStyle: "bold",
+        color: won ? COLORS.gold : COLORS.damage,
+      })
+      .setOrigin(0.5)
+      .setShadow(0, 5, "rgba(0,0,0,0.6)", 0);
+    const scoreLabel = this.add
+      .text(cx, cy - 50, "SCORE", { fontFamily: FONT, fontSize: "26px", color: COLORS.textDim })
+      .setOrigin(0.5);
+    const score = this.add
+      .text(cx, cy + 10, String(state.score), { fontFamily: FONT, fontSize: "84px", fontStyle: "bold", color: COLORS.text })
+      .setOrigin(0.5);
+    const detail = won
+      ? state.score > state.health
+        ? `${state.health} health + ${state.score - state.health} final potion`
+        : "Health remaining"
+      : `Monsters left in the dungeon: ${-state.score}`;
+    const detailText = this.add
+      .text(cx, cy + 78, detail, { fontFamily: FONT, fontSize: "24px", color: COLORS.textDim })
+      .setOrigin(0.5);
+    const again = new Button(this, 0, 0, "Play Again", {
+      width: 280,
+      height: 80,
+      fontSize: 36,
+      color: won ? BUTTON_COLORS.deal : BUTTON_COLORS.heal,
+      onClick: () => void this.newGame(),
+    });
+    again.setPosition(cx, cy + 160);
+
+    this.overlay = this.add.container(0, 0, [dim, panel, title, scoreLabel, score, detailText, again]).setDepth(100);
+    this.overlay.setAlpha(0);
+    this.tweens.add({ targets: this.overlay, alpha: 1, duration: 250 });
+  }
+
+  private hideGameOver(): Promise<void> {
+    const overlay = this.overlay;
+    if (!overlay) return Promise.resolve();
+    this.overlay = undefined;
+    return new Promise((resolve) =>
+      this.tweens.add({
+        targets: overlay,
+        alpha: 0,
+        duration: 180,
+        onComplete: () => {
+          overlay.destroy();
+          resolve();
+        },
+      }),
+    );
+  }
+}

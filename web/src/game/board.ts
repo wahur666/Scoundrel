@@ -1,0 +1,146 @@
+import { Card, FULL_DECK, Suit, isMonster } from "./cards";
+import { Rng, shuffle } from "./shuffle";
+
+export type Slot = Card | null;
+
+export const ROOM_SIZE = 4;
+
+/** Port of Board.cs: deck, room, discard pile, weapon and per-room flags. */
+export class Board {
+  room: Slot[] = emptyRoom();
+  weapon: Card | null = null;
+  /** Monsters slain by the current weapon, oldest first. */
+  slain: Card[] = [];
+
+  private deck: Card[] = [];
+  private discard: Card[] = [];
+  private ran = false;
+  private healed = false;
+
+  constructor(private readonly rng: Rng = Math.random) {}
+
+  get lastSlain(): Card | null {
+    return this.slain.at(-1) ?? null;
+  }
+
+  get runAvailable(): boolean {
+    return !this.ran;
+  }
+
+  get healedThisRoom(): boolean {
+    return this.healed;
+  }
+
+  get remaining(): number {
+    return this.deck.length;
+  }
+
+  get discarded(): number {
+    return this.discard.length;
+  }
+
+  get activeCount(): number {
+    return this.room.filter((c) => c !== null).length;
+  }
+
+  /** Total value of monsters not yet faced (deck + room), for the losing score. */
+  get remainingMonsterValue(): number {
+    return [...this.deck, ...this.room]
+      .filter((c): c is Card => c !== null && isMonster(c))
+      .reduce((sum, c) => sum + c.value, 0);
+  }
+
+  /** Test hook: replace the draw pile (top of deck is index 0). */
+  setDeck(cards: Card[]): void {
+    this.deck = [...cards];
+  }
+
+  newGame(): void {
+    this.ran = false;
+    this.healed = false;
+    this.deck = shuffleWithOpeningWeapon(this.rng);
+    this.discard = [];
+    this.room = emptyRoom();
+    this.weapon = null;
+    this.slain = [];
+    this.dealCards();
+  }
+
+  dealCards(): void {
+    let index = this.room.indexOf(null);
+    while (index !== -1 && this.deck.length > 0) {
+      this.room[index] = this.deck.shift()!;
+      index = this.room.indexOf(null);
+    }
+  }
+
+  /** Returns the amount healed (0 if a heart was already used this room). */
+  useHeal(index: number): number {
+    const card = this.take(index, (c) => c.suit === Suit.Heart, "heal");
+    if (this.healed) return 0;
+    this.healed = true;
+    return card.value;
+  }
+
+  /** Fight with the weapon. Returns the monster's raw value. */
+  useAttack(index: number): number {
+    const card = this.room[index];
+    if (!card || !this.canAttack(card)) throw new Error(`Cannot attack ${card?.key ?? "empty slot"}`);
+    this.take(index, isMonster, "attack");
+    this.slain.push(card);
+    return card.value;
+  }
+
+  /** Fight barehanded. Returns the monster's raw value. */
+  useTank(index: number): number {
+    return this.take(index, isMonster, "tank").value;
+  }
+
+  /** Equipping discards the old weapon and its monsters (they are already in the discard pile). */
+  useEquip(index: number): void {
+    this.weapon = this.take(index, (c) => c.suit === Suit.Diamond, "equip");
+    this.slain = [];
+  }
+
+  /** Rulebook: a used weapon only works on monsters of lower or equal value than the last one it slew. */
+  canAttack(card: Card): boolean {
+    if (!isMonster(card) || this.weapon === null) return false;
+    const last = this.lastSlain;
+    return last === null || card.value <= last.value;
+  }
+
+  run(): void {
+    this.ran = true;
+    for (const card of this.room) if (card) this.deck.push(card);
+    this.room = emptyRoom();
+    this.dealCards();
+  }
+
+  prepareNewDeal(): void {
+    this.ran = false;
+    this.healed = false;
+  }
+
+  private take(index: number, ok: (c: Card) => boolean, action: string): Card {
+    const card = this.room[index];
+    if (!card || !ok(card)) {
+      throw new Error(`Cannot ${action} with ${card ? card.key : "empty slot"}`);
+    }
+    this.room[index] = null;
+    this.discard.push(card);
+    return card;
+  }
+}
+
+/** Shuffle until the opening room (top 4 cards) contains at least one weapon. */
+export function shuffleWithOpeningWeapon(rng: Rng): Card[] {
+  let deck: Card[];
+  do {
+    deck = shuffle(FULL_DECK, rng);
+  } while (!deck.slice(0, ROOM_SIZE).some((c) => c.suit === Suit.Diamond));
+  return deck;
+}
+
+function emptyRoom(): Slot[] {
+  return Array<Slot>(ROOM_SIZE).fill(null);
+}
