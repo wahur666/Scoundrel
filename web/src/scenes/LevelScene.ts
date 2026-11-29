@@ -87,6 +87,7 @@ export class LevelScene extends Phaser.Scene {
     this.seedText = this.add.text(16, HEIGHT - 14, "", footer).setOrigin(0, 1).setAlpha(0.8);
     this.add.text(WIDTH - 16, HEIGHT - 14, `v${__APP_VERSION__}`, footer).setOrigin(1, 1).setAlpha(0.6);
 
+    window.splash?.done();
     void this.withLock(() => this.animateDeal([0, 1, 2, 3]));
   }
 

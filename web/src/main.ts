@@ -7,11 +7,13 @@ import { HEIGHT, RES, WIDTH } from "./ui/theme";
 import { installPerf } from "./debug/perf";
 
 async function start(): Promise<void> {
+  window.splash?.progress(0.1);
   // Phaser rasterises text immediately, so make sure the font is ready first.
   await Promise.all([
     document.fonts.load('32px "Chakra Petch"'),
     document.fonts.load('bold 32px "Chakra Petch"'),
   ]).catch(() => undefined);
+  window.splash?.progress(0.2);
 
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -30,4 +32,7 @@ async function start(): Promise<void> {
   installPerf(game);
 }
 
-void start();
+start().catch((e: unknown) => {
+  console.error(e);
+  window.splash?.error("The game couldn't start. Reload to try again.");
+});
