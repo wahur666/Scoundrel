@@ -1,0 +1,13 @@
+services:
+  scoundrel:
+    build: .
+    image: scoundrel:latest
+    container_name: scoundrel
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
