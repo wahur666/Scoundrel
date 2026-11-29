@@ -4,6 +4,7 @@ import Phaser from "phaser";
 import { BootScene } from "./scenes/BootScene";
 import { LevelScene } from "./scenes/LevelScene";
 import { HEIGHT, RES, WIDTH } from "./ui/theme";
+import { installPerf } from "./debug/perf";
 
 async function start(): Promise<void> {
   // Phaser rasterises text immediately, so make sure the font is ready first.
@@ -12,7 +13,7 @@ async function start(): Promise<void> {
     document.fonts.load('bold 32px "Chakra Petch"'),
   ]).catch(() => undefined);
 
-  new Phaser.Game({
+  const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",
     width: WIDTH * RES,
@@ -26,6 +27,7 @@ async function start(): Promise<void> {
     },
     scene: [BootScene, LevelScene],
   });
+  installPerf(game);
 }
 
 void start();

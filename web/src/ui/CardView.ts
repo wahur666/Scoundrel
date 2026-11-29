@@ -2,7 +2,8 @@ import Phaser from "phaser";
 import { Card } from "../game/cards";
 import { CardActions } from "../game/gameState";
 import { Button } from "./Button";
-import { ART_H, ART_W, BUTTON_COLORS, ROOM_SCALE } from "./theme";
+import { bake, roundRect } from "./bake";
+import { ART_H, ART_W, BUTTON_COLORS, RES, ROOM_SCALE } from "./theme";
 
 export type ActionName = keyof CardActions;
 
@@ -18,30 +19,64 @@ const ORDER: { name: ActionName; label: string }[] = [
   { name: "tank", label: "Tank" },
 ];
 
-/** Dim outline marking an empty card spot. */
-export function drawSlot(g: Phaser.GameObjects.Graphics, x: number, y: number, scale: number): void {
-  const w = ART_W * scale;
-  const h = ART_H * scale;
-  g.fillStyle(0x000000, 0.18).fillRoundedRect(x - w / 2, y - h / 2, w, h, 10);
-  g.lineStyle(3, 0xffffff, 0.16).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 10);
+export type SpotKind = "slot" | "shadow" | "none";
+
+/** Margin around the card rect so the shadow offset and the outline stroke fit in one texture. */
+const SPOT_PAD = { left: 3, top: 3, right: 8, bottom: 12 };
+
+/**
+ * The table under a card: a dim outline marking an empty spot, or a soft drop shadow under a card.
+ * Centred on the card position; both looks are baked textures (see bake.ts).
+ */
+export class Spot extends Phaser.GameObjects.Image {
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    private readonly cardScale: number,
+  ) {
+    super(scene, x, y, spotTexture(scene, cardScale, "slot"));
+    const w = ART_W * cardScale + SPOT_PAD.left + SPOT_PAD.right;
+    const h = ART_H * cardScale + SPOT_PAD.top + SPOT_PAD.bottom;
+    this.setOrigin((SPOT_PAD.left + (ART_W * cardScale) / 2) / w, (SPOT_PAD.top + (ART_H * cardScale) / 2) / h).setScale(1 / RES);
+    scene.add.existing(this);
+  }
+
+  show(kind: SpotKind): this {
+    if (kind === "none") return this.setVisible(false);
+    return this.setTexture(spotTexture(this.scene, this.cardScale, kind)).setVisible(true);
+  }
 }
 
-/** Soft drop shadow under a card. */
-export function drawShadow(g: Phaser.GameObjects.Graphics, x: number, y: number, scale: number): void {
+function spotTexture(scene: Phaser.Scene, scale: number, kind: "slot" | "shadow"): string {
   const w = ART_W * scale;
   const h = ART_H * scale;
-  g.fillStyle(0x000000, 0.28).fillRoundedRect(x - w / 2 + 5, y - h / 2 + 9, w, h, 10);
+  const { left: x, top: y } = SPOT_PAD;
+  return bake(scene, `spot-${kind}-${scale}`, w + SPOT_PAD.left + SPOT_PAD.right, h + SPOT_PAD.top + SPOT_PAD.bottom, (ctx) => {
+    if (kind === "slot") {
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      roundRect(ctx, x, y, w, h, 10);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      roundRect(ctx, x + 5, y + 9, w, h, 10);
+      ctx.fill();
+    }
+  });
 }
 
 /** Port of ActiveCard: a room card with its action buttons stacked underneath. Origin is the card centre. */
 export class CardView extends Phaser.GameObjects.Container {
   readonly image: Phaser.GameObjects.Image;
-  private readonly back: Phaser.GameObjects.Graphics;
+  private readonly back: Spot;
   private readonly buttons = new Map<ActionName, Button>();
 
   constructor(scene: Phaser.Scene, x: number, y: number, onAction: (action: ActionName) => void) {
     super(scene, x, y);
-    this.back = scene.add.graphics();
+    this.back = new Spot(scene, 0, 0, ROOM_SCALE);
     this.image = scene.add.image(0, 0, "card_back").setScale(ROOM_SCALE).setVisible(false);
     this.add([this.back, this.image]);
     for (const { name, label } of ORDER) {
@@ -61,12 +96,11 @@ export class CardView extends Phaser.GameObjects.Container {
 
   /** Show a card (or an empty slot) with buttons for the given actions and their health previews. */
   show(card: Card | null, actions: CardActions, preview: (a: ActionName) => number): void {
-    this.back.clear();
     if (card) {
-      drawShadow(this.back, 0, 0, ROOM_SCALE);
+      this.back.show("shadow");
       this.image.setTexture(card.key).setVisible(true);
     } else {
-      drawSlot(this.back, 0, 0, ROOM_SCALE);
+      this.back.show("slot");
       this.image.setVisible(false);
     }
 

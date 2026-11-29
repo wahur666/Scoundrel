@@ -14,6 +14,7 @@ npm run preview  # serve dist/ locally to test the PWA
 - `src/scenes/LevelScene.ts` handles layout and input. Coordinates come from `scenes/level.tscn` (720×1280).
 - `public/assets/` holds copies of the Godot card art.
 - **Options** (bottom-left button, saved in the browser): auto-deal the next room, a fixed seed (a number or any word) to replay or share a deal, and **Easy mode**, where every potion heals instead of only the first one in a room (takes effect from the next game). The current seed, and "Easy" when it's on, are shown in the bottom-left corner.
+- **Performance check:** open the game with `?debug` (e.g. `https://<host>/?debug`, also on a phone) for a panel with FPS, CPU time per frame and counts of objects, tweens, textures and canvases. In the browser console, `__perf.soak(20)` autoplays 20 games at high speed and logs those counts after each game; numbers that keep rising mean a leak. Rounded shapes (buttons, card shadows, empty slots) are drawn once into cached textures (`src/ui/bake.ts`), because Phaser `Graphics` redraw every frame.
 - `sim/` holds a balance simulator (`npm run sim -- eval`). With the rulebook rules a strong AI player wins about 58% of games; easy mode raises that to about 67%.
 
 ## Offline / PWA

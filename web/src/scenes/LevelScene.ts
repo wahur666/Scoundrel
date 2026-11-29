@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { CARD_BACK, Card, MAX_SCORE } from "../game/cards";
 import { CardActions, GameState, MAX_HEALTH } from "../game/gameState";
 import { Button } from "../ui/Button";
-import { ActionName, CardView, drawShadow, drawSlot } from "../ui/CardView";
+import { ActionName, CardView, Spot } from "../ui/CardView";
 import { Options, loadOptions, nextSeed, openOptions, saveOptions } from "../ui/options";
 import { BUTTON_COLORS, COLORS, FONT, HEIGHT, LAYOUT, PILE_SCALE, RES, ROOM_SCALE, WIDTH } from "../ui/theme";
 
@@ -31,7 +31,10 @@ export class LevelScene extends Phaser.Scene {
   private busy = false;
 
   private cards: CardView[] = [];
-  private table!: Phaser.GameObjects.Graphics;
+  /** Shadows / empty outlines under the deck, discard pile and weapon. */
+  private deckSpot!: Spot;
+  private discardSpot!: Spot;
+  private weaponSpot!: Spot;
   private deckImages: Phaser.GameObjects.Image[] = [];
   private discardImage!: Phaser.GameObjects.Image;
   private weaponImage!: Phaser.GameObjects.Image;
@@ -60,7 +63,9 @@ export class LevelScene extends Phaser.Scene {
     // Lay out in 720x1280 units; the camera scales everything up to the 2x canvas.
     this.cameras.main.setZoom(RES).centerOn(WIDTH / 2, HEIGHT / 2);
     this.add.image(0, 0, "felt").setOrigin(0);
-    this.table = this.add.graphics();
+    this.deckSpot = new Spot(this, LAYOUT.deck.x, LAYOUT.deck.y, PILE_SCALE);
+    this.discardSpot = new Spot(this, LAYOUT.discard.x, LAYOUT.discard.y, ROOM_SCALE);
+    this.weaponSpot = new Spot(this, LAYOUT.weapon.x, LAYOUT.weapon.y, ROOM_SCALE);
 
     this.createDeck();
     this.createHud();
@@ -178,26 +183,25 @@ export class LevelScene extends Phaser.Scene {
     this.dealButton.setEnabled(controls && state.canDeal);
 
     // Table spots: deck, discard and weapon outlines/shadows.
-    this.table.clear();
     const deckEmpty = board.remaining === 0;
-    if (deckEmpty) drawSlot(this.table, LAYOUT.deck.x, LAYOUT.deck.y, PILE_SCALE);
-    else drawShadow(this.table, LAYOUT.deck.x - 6, LAYOUT.deck.y - 6, PILE_SCALE);
+    // The deck's shadow sits under the bottom card of the 3-card stack, offset up-left.
+    const deckOffset = deckEmpty ? 0 : 6;
+    this.deckSpot.setPosition(LAYOUT.deck.x - deckOffset, LAYOUT.deck.y - deckOffset).show(deckEmpty ? "slot" : "shadow");
     this.deckImages.forEach((img, i) => img.setVisible(board.remaining > i * 12));
     this.deckLabel.setVisible(!deckEmpty);
     this.deckCount.setText(String(board.remaining)).setVisible(!deckEmpty);
 
     const discardEmpty = board.discarded === 0;
-    if (discardEmpty) drawSlot(this.table, LAYOUT.discard.x, LAYOUT.discard.y, ROOM_SCALE);
-    else drawShadow(this.table, LAYOUT.discard.x, LAYOUT.discard.y, ROOM_SCALE);
+    this.discardSpot.show(discardEmpty ? "slot" : "shadow");
     this.discardImage.setVisible(!discardEmpty);
     this.discardLabel.setVisible(!discardEmpty);
     this.discardCount.setText(String(board.discarded)).setVisible(!discardEmpty);
 
     if (board.weapon) {
-      drawShadow(this.table, LAYOUT.weapon.x, LAYOUT.weapon.y, ROOM_SCALE);
+      this.weaponSpot.show("shadow");
       this.weaponImage.setTexture(board.weapon.key).setVisible(true);
     } else {
-      drawSlot(this.table, LAYOUT.weapon.x, LAYOUT.weapon.y, ROOM_SCALE);
+      this.weaponSpot.show("slot");
       this.weaponImage.setVisible(false);
     }
     this.renderSlain(board.slain);

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { bake, css, roundRect } from "./bake";
 import { COLORS, FONT, RES } from "./theme";
 
 export interface ButtonOptions {
@@ -11,7 +12,7 @@ export interface ButtonOptions {
 
 /** Rounded pixel-style button with an optional second line. Origin is the centre. */
 export class Button extends Phaser.GameObjects.Container {
-  private readonly bg: Phaser.GameObjects.Graphics;
+  private readonly bg: Phaser.GameObjects.Image;
   private readonly label: Phaser.GameObjects.Text;
   private readonly sub: Phaser.GameObjects.Text;
   private enabled = true;
@@ -20,7 +21,10 @@ export class Button extends Phaser.GameObjects.Container {
 
   constructor(scene: Phaser.Scene, x: number, y: number, text: string, private readonly opts: ButtonOptions) {
     super(scene, x, y);
-    this.bg = scene.add.graphics();
+    this.bg = scene.add
+      .image(-opts.width / 2, -opts.height / 2, buttonTexture(scene, opts.width, opts.height, opts.color, "normal"))
+      .setOrigin(0)
+      .setScale(1 / RES);
     this.label = scene.add
       .text(0, 0, text, {
         fontFamily: FONT,
@@ -77,23 +81,37 @@ export class Button extends Phaser.GameObjects.Container {
 
   private draw(): void {
     const { width: w, height: h, color } = this.opts;
-    const press = this.pressed && this.enabled ? 3 : 0;
-    const base = Phaser.Display.Color.IntegerToColor(color);
-    const face = this.hovered && this.enabled ? base.clone().lighten(10) : base;
-    const r = 12;
-
-    this.bg.clear();
-    // Bottom edge gives a chunky "pressable" look.
-    this.bg.fillStyle(base.clone().darken(25).color, 1);
-    this.bg.fillRoundedRect(-w / 2, -h / 2 + 5, w, h, r);
-    this.bg.fillStyle(face.color, 1);
-    this.bg.fillRoundedRect(-w / 2, -h / 2 + press, w, h, r);
-    this.bg.fillStyle(0xffffff, 0.12);
-    this.bg.fillRoundedRect(-w / 2 + 4, -h / 2 + press + 3, w - 8, h * 0.4, { tl: r - 3, tr: r - 3, bl: 4, br: 4 });
+    const press = this.pressed && this.enabled ? PRESS : 0;
+    const look: Look = press ? "pressed" : this.hovered && this.enabled ? "hover" : "normal";
+    this.bg.setTexture(buttonTexture(this.scene, w, h, color, look));
 
     const hasSub = this.sub.text.length > 0;
     this.label.setY(press + (hasSub ? -h * 0.17 : 0));
     this.sub.setY(press + h * 0.25).setVisible(hasSub);
     this.setAlpha(this.enabled ? 1 : 0.38);
   }
+}
+
+type Look = "normal" | "hover" | "pressed";
+const PRESS = 3;
+const EDGE = 5;
+
+/** Button face for one size, colour and state, baked once and shared. Covers (0,0)-(w, h + EDGE). */
+function buttonTexture(scene: Phaser.Scene, w: number, h: number, color: number, look: Look): string {
+  return bake(scene, `btn-${w}x${h}-${color.toString(16)}-${look}`, w, h + EDGE, (ctx) => {
+    const base = Phaser.Display.Color.IntegerToColor(color);
+    const face = look === "hover" ? base.clone().lighten(10) : base;
+    const press = look === "pressed" ? PRESS : 0;
+    const r = 12;
+    // Bottom edge gives a chunky "pressable" look.
+    ctx.fillStyle = css(base.clone().darken(25).color);
+    roundRect(ctx, 0, EDGE, w, h, r);
+    ctx.fill();
+    ctx.fillStyle = css(face.color);
+    roundRect(ctx, 0, press, w, h, r);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    roundRect(ctx, 4, press + 3, w - 8, h * 0.4, { tl: r - 3, tr: r - 3, bl: 4, br: 4 });
+    ctx.fill();
+  });
 }
