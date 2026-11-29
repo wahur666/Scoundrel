@@ -40,3 +40,14 @@ export const FULL_DECK: readonly Card[] = [
 export function isMonster(card: Card): boolean {
   return card.suit === Suit.Spade || card.suit === Suit.Club;
 }
+
+/**
+ * Score for a card once it has been dealt with. Monsters are worth their value;
+ * red cards (2-10) count in reverse, so using a weak potion or weapon earns more.
+ */
+export function cardPoints(card: Card): number {
+  return isMonster(card) ? card.value : 12 - card.value;
+}
+
+/** Every card dealt with: 26 monsters (208) + 18 red cards (108). */
+export const MAX_SCORE = FULL_DECK.reduce((sum, c) => sum + cardPoints(c), 0);

@@ -1,10 +1,10 @@
 import Phaser from "phaser";
-import { CARD_BACK, Card } from "../game/cards";
+import { CARD_BACK, Card, MAX_SCORE } from "../game/cards";
 import { CardActions, GameState, MAX_HEALTH } from "../game/gameState";
-import { seededRng } from "../game/shuffle";
 import { Button } from "../ui/Button";
 import { ActionName, CardView, drawShadow, drawSlot } from "../ui/CardView";
-import { BUTTON_COLORS, COLORS, FONT, HEIGHT, LAYOUT, PILE_SCALE, ROOM_SCALE, WIDTH } from "../ui/theme";
+import { Options, loadOptions, nextSeed, openOptions, saveOptions } from "../ui/options";
+import { BUTTON_COLORS, COLORS, FONT, HEIGHT, LAYOUT, PILE_SCALE, RES, ROOM_SCALE, WIDTH } from "../ui/theme";
 
 type Point = { x: number; y: number };
 
@@ -27,6 +27,7 @@ interface FlyOptions {
  */
 export class LevelScene extends Phaser.Scene {
   private state!: GameState;
+  private options: Options = loadOptions();
   private busy = false;
 
   private cards: CardView[] = [];
@@ -45,6 +46,8 @@ export class LevelScene extends Phaser.Scene {
   private healthText!: Phaser.GameObjects.Text;
   private hintText!: Phaser.GameObjects.Text;
   private weaponInfo!: Phaser.GameObjects.Text;
+  private scoreText!: Phaser.GameObjects.Text;
+  private seedText!: Phaser.GameObjects.Text;
   private overlay?: Phaser.GameObjects.Container;
 
   constructor() {
@@ -52,10 +55,10 @@ export class LevelScene extends Phaser.Scene {
   }
 
   create(): void {
-    // ?seed=123 gives a reproducible deck (handy for testing and sharing a deal).
-    const seed = new URLSearchParams(location.search).get("seed");
-    this.state = new GameState(seed ? seededRng(Number(seed)) : undefined);
+    this.state = new GameState(nextSeed(this.options));
     if (import.meta.env.DEV) (window as unknown as { scoundrel: GameState }).scoundrel = this.state;
+    // Lay out in 720x1280 units; the camera scales everything up to the 2x canvas.
+    this.cameras.main.setZoom(RES).centerOn(WIDTH / 2, HEIGHT / 2);
     this.add.image(0, 0, "felt").setOrigin(0);
     this.table = this.add.graphics();
 
@@ -64,17 +67,20 @@ export class LevelScene extends Phaser.Scene {
     this.createRoom();
     this.createWeaponArea();
 
+    const bottom = { height: 76, fontSize: 32, color: BUTTON_COLORS.neutral };
+    new Button(this, LAYOUT.options.x, LAYOUT.options.y, "Options", {
+      ...bottom,
+      width: 220,
+      onClick: () => void this.showOptions(),
+    });
     new Button(this, LAYOUT.newGame.x, LAYOUT.newGame.y, "New Game", {
+      ...bottom,
       width: 260,
-      height: 76,
-      fontSize: 34,
-      color: BUTTON_COLORS.neutral,
       onClick: () => void this.newGame(),
     });
-    this.add
-      .text(WIDTH - 16, HEIGHT - 14, `v${__APP_VERSION__}`, { fontFamily: FONT, fontSize: "20px", color: COLORS.textDim })
-      .setOrigin(1, 1)
-      .setAlpha(0.6);
+    const footer = { fontFamily: FONT, resolution: RES, fontSize: "22px", color: COLORS.textDim };
+    this.seedText = this.add.text(16, HEIGHT - 14, "", footer).setOrigin(0, 1).setAlpha(0.8);
+    this.add.text(WIDTH - 16, HEIGHT - 14, `v${__APP_VERSION__}`, footer).setOrigin(1, 1).setAlpha(0.6);
 
     void this.withLock(() => this.animateDeal([0, 1, 2, 3]));
   }
@@ -87,8 +93,8 @@ export class LevelScene extends Phaser.Scene {
       this.deckImages.push(this.add.image(x - i * 3, y - i * 3, CARD_BACK).setScale(PILE_SCALE));
     }
     this.deckImages.reverse(); // [top, middle, bottom]
-    const style = { fontFamily: FONT, color: "#24324a", align: "center" };
-    this.deckLabel = this.add.text(x, y - 22, "DUNGEON", { ...style, fontSize: "20px" }).setOrigin(0.5);
+    const style = { fontFamily: FONT, resolution: RES, color: "#24324a", align: "center" };
+    this.deckLabel = this.add.text(x, y - 22, "DUNGEON", { ...style, fontSize: "22px", fontStyle: "bold" }).setOrigin(0.5);
     this.deckCount = this.add.text(x, y + 14, "", { ...style, fontSize: "40px", fontStyle: "bold" }).setOrigin(0.5);
 
     const btn = { width: 180, height: 74, fontSize: 34 };
@@ -108,15 +114,20 @@ export class LevelScene extends Phaser.Scene {
     const { x, y } = LAYOUT.heart;
     this.heart = this.add.image(x, y, "heart").setDisplaySize(300, 300);
     this.healthText = this.add
-      .text(x, y - 10, "", { fontFamily: FONT, fontSize: "56px", fontStyle: "bold", color: "#ffffff" })
+      .text(x, y - 10, "", { fontFamily: FONT, resolution: RES, fontSize: "56px", fontStyle: "bold", color: "#ffffff" })
       .setOrigin(0.5)
       .setShadow(0, 4, "rgba(80,0,0,0.6)", 0);
     this.add
-      .text(x, y + 72, `HEALTH / ${MAX_HEALTH}`, { fontFamily: FONT, fontSize: "20px", color: COLORS.textDim })
+      .text(x, y + 72, `HEALTH / ${MAX_HEALTH}`, { fontFamily: FONT, resolution: RES, fontSize: "24px", color: COLORS.textDim })
       .setOrigin(0.5);
 
+    this.scoreText = this.add
+      .text(x, y + 112, "", { fontFamily: FONT, resolution: RES, fontSize: "28px", fontStyle: "bold", color: COLORS.gold })
+      .setOrigin(0.5)
+      .setShadow(0, 2, "rgba(0,0,0,0.5)", 0);
+
     this.hintText = this.add
-      .text(WIDTH / 2, LAYOUT.hint.y, "", { fontFamily: FONT, fontSize: "28px", color: COLORS.text })
+      .text(WIDTH / 2, LAYOUT.hint.y, "", { fontFamily: FONT, resolution: RES, fontSize: "30px", color: COLORS.text })
       .setOrigin(0.5)
       .setShadow(0, 2, "rgba(0,0,0,0.5)", 0);
   }
@@ -128,17 +139,17 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private createWeaponArea(): void {
-    const labelStyle = { fontFamily: FONT, fontSize: "22px", color: COLORS.textDim };
+    const labelStyle = { fontFamily: FONT, resolution: RES, fontSize: "26px", fontStyle: "bold", color: COLORS.textDim };
     this.add.text(LAYOUT.weapon.x - 73, LAYOUT.weaponLabelY, "WEAPON & SLAIN", labelStyle).setOrigin(0, 0.5);
     this.weaponImage = this.add.image(LAYOUT.weapon.x, LAYOUT.weapon.y, CARD_BACK).setScale(ROOM_SCALE);
     this.weaponInfo = this.add
-      .text(LAYOUT.weapon.x - 73, LAYOUT.weapon.y + 130, "", { fontFamily: FONT, fontSize: "24px", color: COLORS.text })
+      .text(LAYOUT.weapon.x - 73, LAYOUT.weapon.y + 130, "", { fontFamily: FONT, resolution: RES, fontSize: "26px", color: COLORS.text })
       .setOrigin(0, 0.5);
 
     const { x, y } = LAYOUT.discard;
     this.discardImage = this.add.image(x, y, CARD_BACK).setScale(ROOM_SCALE);
-    const style = { fontFamily: FONT, color: "#24324a", align: "center" };
-    this.discardLabel = this.add.text(x, y - 24, "DISCARD", { ...style, fontSize: "22px" }).setOrigin(0.5);
+    const style = { fontFamily: FONT, resolution: RES, color: "#24324a", align: "center" };
+    this.discardLabel = this.add.text(x, y - 24, "DISCARD", { ...style, fontSize: "24px", fontStyle: "bold" }).setOrigin(0.5);
     this.discardCount = this.add.text(x, y + 14, "", { ...style, fontSize: "44px", fontStyle: "bold" }).setOrigin(0.5);
   }
 
@@ -193,6 +204,8 @@ export class LevelScene extends Phaser.Scene {
     this.weaponInfo.setText(this.weaponText());
 
     this.healthText.setText(String(state.health));
+    this.scoreText.setText(`SCORE ${state.score}`);
+    this.seedText.setText(`Seed ${this.seedLabel()}`);
     this.hintText.setText(this.hint());
   }
 
@@ -216,10 +229,16 @@ export class LevelScene extends Phaser.Scene {
     return `Power ${weapon.value}${limit}`;
   }
 
+  /** The seed as the player typed it (e.g. a word), or the number for random deals. */
+  private seedLabel(): string {
+    const typed = this.options.seed;
+    return typed && nextSeed(this.options) === this.state.seed ? typed : String(this.state.seed);
+  }
+
   private hint(): string {
     const { state } = this;
     if (state.status !== "playing") return "";
-    if (state.awaitingDeal) return "Room cleared - deal the next one";
+    if (state.awaitingDeal) return this.options.autoDeal ? "Room cleared - dealing..." : "Room cleared - deal the next one";
     const n = state.cardsToFace;
     if (state.board.remaining === 0) return `Last room - ${n} card${n === 1 ? "" : "s"} to go`;
     if (state.canRun) return "Face 3 cards, or run from this room";
@@ -282,16 +301,34 @@ export class LevelScene extends Phaser.Scene {
       if (state.status !== "playing") {
         await this.wait(action === "heal" ? 300 : 650);
         this.showGameOver();
+      } else if (state.awaitingDeal && this.options.autoDeal) {
+        await this.wait(450);
+        await this.dealNow();
       }
     });
   }
 
   private deal(): Promise<void> {
-    return this.withLock(async () => {
-      const before = this.state.board.room.map((c) => c !== null);
-      this.state.deal();
-      await this.animateDeal(before.flatMap((had, i) => (had ? [] : [i])));
-    });
+    return this.withLock(() => this.dealNow());
+  }
+
+  /** Deal into the empty slots and animate it. Call inside withLock. */
+  private async dealNow(): Promise<void> {
+    if (!this.state.canDeal) return;
+    const before = this.state.board.room.map((c) => c !== null);
+    this.state.deal();
+    await this.animateDeal(before.flatMap((had, i) => (had ? [] : [i])));
+  }
+
+  private async showOptions(): Promise<void> {
+    if (this.busy) return;
+    const result = await openOptions(this.options, this.seedLabel());
+    if (!result) return;
+    this.options = result.options;
+    saveOptions(this.options);
+    this.refresh();
+    if (result.restart) await this.newGame();
+    else if (this.options.autoDeal && this.state.awaitingDeal) await this.deal();
   }
 
   private run(): Promise<void> {
@@ -312,7 +349,7 @@ export class LevelScene extends Phaser.Scene {
         ...board.slain.map((c, k) => ({ card: c, from: this.slainPos(k, board.slain.length), scale: ROOM_SCALE })),
       ];
       await this.hideGameOver();
-      this.state.newGame();
+      this.state.newGame(nextSeed(this.options));
       this.weaponImage.setVisible(false);
       this.slainImages.forEach((img) => img.setVisible(false));
       await this.gather(visible);
@@ -395,6 +432,7 @@ export class LevelScene extends Phaser.Scene {
     const text = this.add
       .text(x, y - 40, delta > 0 ? `+${delta}` : String(delta), {
         fontFamily: FONT,
+        resolution: RES,
         fontSize: "52px",
         fontStyle: "bold",
         color: delta > 0 ? COLORS.heal : COLORS.damage,
@@ -430,6 +468,7 @@ export class LevelScene extends Phaser.Scene {
     const title = this.add
       .text(cx, cy - 140, won ? "You Win!" : "You Died", {
         fontFamily: FONT,
+        resolution: RES,
         fontSize: "76px",
         fontStyle: "bold",
         color: won ? COLORS.gold : COLORS.damage,
@@ -437,18 +476,14 @@ export class LevelScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setShadow(0, 5, "rgba(0,0,0,0.6)", 0);
     const scoreLabel = this.add
-      .text(cx, cy - 50, "SCORE", { fontFamily: FONT, fontSize: "26px", color: COLORS.textDim })
+      .text(cx, cy - 50, "SCORE", { fontFamily: FONT, resolution: RES, fontSize: "26px", color: COLORS.textDim })
       .setOrigin(0.5);
     const score = this.add
-      .text(cx, cy + 10, String(state.score), { fontFamily: FONT, fontSize: "84px", fontStyle: "bold", color: COLORS.text })
+      .text(cx, cy + 10, String(state.score), { fontFamily: FONT, resolution: RES, fontSize: "84px", fontStyle: "bold", color: COLORS.text })
       .setOrigin(0.5);
-    const detail = won
-      ? state.score > state.health
-        ? `${state.health} health + ${state.score - state.health} final potion`
-        : "Health remaining"
-      : `Monsters left in the dungeon: ${-state.score}`;
+    const detail = `out of ${MAX_SCORE}  ·  seed ${this.seedLabel()}`;
     const detailText = this.add
-      .text(cx, cy + 78, detail, { fontFamily: FONT, fontSize: "24px", color: COLORS.textDim })
+      .text(cx, cy + 78, detail, { fontFamily: FONT, resolution: RES, fontSize: "26px", color: COLORS.textDim })
       .setOrigin(0.5);
     const again = new Button(this, 0, 0, "Play Again", {
       width: 280,

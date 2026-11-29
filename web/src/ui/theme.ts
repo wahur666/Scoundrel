@@ -1,4 +1,7 @@
-export const FONT = '"Pixelify Sans", Arial, sans-serif';
+export const FONT = '"Chakra Petch", "Segoe UI", Arial, sans-serif';
+
+/** Internal render scale: the game is laid out at 720x1280 but drawn at 2x so text and shapes stay sharp on phones. */
+export const RES = 2;
 
 export const WIDTH = 720;
 export const HEIGHT = 1280;
@@ -42,5 +45,6 @@ export const LAYOUT = {
   weaponLabelY: 752,
   weapon: { x: 98, y: 890 },
   discard: { x: 616, y: 890 },
-  newGame: { x: 360, y: 1150 },
+  options: { x: 200, y: 1150 },
+  newGame: { x: 470, y: 1150 },
 };

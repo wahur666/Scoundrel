@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { COLORS, FONT } from "./theme";
+import { COLORS, FONT, RES } from "./theme";
 
 export interface ButtonOptions {
   width: number;
@@ -24,6 +24,7 @@ export class Button extends Phaser.GameObjects.Container {
     this.label = scene.add
       .text(0, 0, text, {
         fontFamily: FONT,
+        resolution: RES,
         fontSize: `${opts.fontSize}px`,
         fontStyle: "bold",
         color: COLORS.text,
@@ -32,7 +33,7 @@ export class Button extends Phaser.GameObjects.Container {
       .setOrigin(0.5)
       .setShadow(0, 3, "rgba(0,0,0,0.45)", 0);
     this.sub = scene.add
-      .text(0, 0, "", { fontFamily: FONT, fontSize: `${Math.round(opts.fontSize * 0.62)}px`, color: COLORS.text })
+      .text(0, 0, "", { fontFamily: FONT, resolution: RES, fontSize: `${Math.round(opts.fontSize * 0.72)}px`, color: COLORS.text })
       .setOrigin(0.5)
       .setAlpha(0.9);
     this.add([this.bg, this.label, this.sub]);
@@ -91,8 +92,8 @@ export class Button extends Phaser.GameObjects.Container {
     this.bg.fillRoundedRect(-w / 2 + 4, -h / 2 + press + 3, w - 8, h * 0.4, { tl: r - 3, tr: r - 3, bl: 4, br: 4 });
 
     const hasSub = this.sub.text.length > 0;
-    this.label.setY(press + (hasSub ? -h * 0.16 : 0));
-    this.sub.setY(press + h * 0.26).setVisible(hasSub);
+    this.label.setY(press + (hasSub ? -h * 0.17 : 0));
+    this.sub.setY(press + h * 0.25).setVisible(hasSub);
     this.setAlpha(this.enabled ? 1 : 0.38);
   }
 }

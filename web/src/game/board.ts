@@ -1,4 +1,4 @@
-import { Card, FULL_DECK, Suit, isMonster } from "./cards";
+import { Card, FULL_DECK, Suit, cardPoints, isMonster } from "./cards";
 import { Rng, shuffle } from "./shuffle";
 
 export type Slot = Card | null;
@@ -17,8 +17,6 @@ export class Board {
   private ran = false;
   private healed = false;
 
-  constructor(private readonly rng: Rng = Math.random) {}
-
   get lastSlain(): Card | null {
     return this.slain.at(-1) ?? null;
   }
@@ -35,19 +33,18 @@ export class Board {
     return this.deck.length;
   }
 
+  /** Cards in the face-down discard pile (the equipped weapon and its monsters stay on the table). */
   get discarded(): number {
-    return this.discard.length;
+    return this.discard.length - (this.weapon ? 1 : 0) - this.slain.length;
+  }
+
+  /** Points for every card dealt with so far, including the weapon stack still on the table. */
+  get score(): number {
+    return this.discard.reduce((sum, c) => sum + cardPoints(c), 0);
   }
 
   get activeCount(): number {
     return this.room.filter((c) => c !== null).length;
-  }
-
-  /** Total value of monsters not yet faced (deck + room), for the losing score. */
-  get remainingMonsterValue(): number {
-    return [...this.deck, ...this.room]
-      .filter((c): c is Card => c !== null && isMonster(c))
-      .reduce((sum, c) => sum + c.value, 0);
   }
 
   /** Test hook: replace the draw pile (top of deck is index 0). */
@@ -55,10 +52,10 @@ export class Board {
     this.deck = [...cards];
   }
 
-  newGame(): void {
+  newGame(rng: Rng): void {
     this.ran = false;
     this.healed = false;
-    this.deck = shuffleWithOpeningWeapon(this.rng);
+    this.deck = shuffleWithOpeningWeapon(rng);
     this.discard = [];
     this.room = emptyRoom();
     this.weapon = null;

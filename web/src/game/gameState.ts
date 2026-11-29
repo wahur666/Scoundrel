@@ -1,8 +1,23 @@
 import { Board } from "./board";
-import { Card, Suit } from "./cards";
-import { Rng } from "./shuffle";
+import { Suit } from "./cards";
+import { seededRng } from "./shuffle";
 
 export const MAX_HEALTH = 20;
+
+/** A random seed small enough to read out and type back in. */
+export function randomSeed(): number {
+  return Math.floor(Math.random() * 1_000_000);
+}
+
+/** Seeds can be typed as numbers or any text; text is hashed to a number (FNV-1a). */
+export function parseSeed(text: string): number | null {
+  const t = text.trim();
+  if (t === "") return null;
+  if (/^\d+$/.test(t)) return Number(t) >>> 0;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
 
 export type Status = "playing" | "won" | "lost";
 
@@ -17,22 +32,21 @@ const NONE: CardActions = { attack: false, heal: false, tank: false, equip: fals
 
 /** The rules that lived in Level.cs / ActiveCard.cs, without any rendering. */
 export class GameState {
-  readonly board: Board;
+  readonly board = new Board();
   health = MAX_HEALTH;
   status: Status = "playing";
-  /** The last card faced, for the potion bonus in the winning score. */
-  lastPlayed: Card | null = null;
+  /** Seed of the current deal; the same seed always gives the same deck. */
+  seed = 0;
 
-  constructor(rng?: Rng) {
-    this.board = new Board(rng);
-    this.newGame();
+  constructor(seed?: number) {
+    this.newGame(seed);
   }
 
-  newGame(): void {
+  newGame(seed: number = randomSeed()): void {
+    this.seed = seed;
     this.health = MAX_HEALTH;
     this.status = "playing";
-    this.lastPlayed = null;
-    this.board.newGame();
+    this.board.newGame(seededRng(seed));
   }
 
   /** One card left in the room with cards still in the deck: you must Deal. */
@@ -59,12 +73,9 @@ export class GameState {
     return this.board.remaining > 0 ? Math.max(active - 1, 0) : active;
   }
 
-  /** Rulebook scoring. Losing: minus the remaining monsters. Winning: health, plus a final potion at full health. */
+  /** Sum of every card dealt with (see cardPoints). Always positive; clearing the dungeon scores MAX_SCORE. */
   get score(): number {
-    if (this.status === "lost") return -this.board.remainingMonsterValue;
-    const bonus =
-      this.health === MAX_HEALTH && this.lastPlayed?.suit === Suit.Heart ? this.lastPlayed.value : 0;
-    return this.health + bonus;
+    return this.board.score;
   }
 
   actionsFor(index: number): CardActions {
@@ -98,19 +109,16 @@ export class GameState {
   }
 
   heal(index: number): void {
-    this.lastPlayed = this.board.room[index];
     this.health = Math.min(this.health + this.board.useHeal(index), MAX_HEALTH);
     this.afterAction();
   }
 
   equip(index: number): void {
-    this.lastPlayed = this.board.room[index];
     this.board.useEquip(index);
     this.afterAction();
   }
 
   attack(index: number): void {
-    this.lastPlayed = this.board.room[index];
     const weapon = this.board.weapon?.value ?? 0;
     const value = this.board.useAttack(index);
     this.health = Math.max(this.health - Math.max(value - weapon, 0), 0);
@@ -118,7 +126,6 @@ export class GameState {
   }
 
   tank(index: number): void {
-    this.lastPlayed = this.board.room[index];
     this.health = Math.max(this.health - this.board.useTank(index), 0);
     this.afterAction();
   }

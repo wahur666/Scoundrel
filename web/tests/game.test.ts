@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FULL_DECK, Suit, isMonster, makeCard } from "../src/game/cards";
-import { GameState } from "../src/game/gameState";
+import { FULL_DECK, MAX_SCORE, Suit, cardPoints, isMonster, makeCard } from "../src/game/cards";
+import { GameState, parseSeed } from "../src/game/gameState";
 import { seededRng, shuffle } from "../src/game/shuffle";
 
 const H = (v: number) => makeCard(Suit.Heart, v);
@@ -10,7 +10,7 @@ const C = (v: number) => makeCard(Suit.Club, v);
 
 /** A game with a hand-picked room and draw pile. */
 function setup(room: ReturnType<typeof makeCard>[], deck = [S(2), S(3), S(4), S(5)]) {
-  const g = new GameState(seededRng(1));
+  const g = new GameState(1);
   g.board.room = [...room];
   g.board.setDeck(deck);
   return g;
@@ -36,7 +36,7 @@ describe("deck", () => {
 
 describe("new game", () => {
   it("deals 4 cards, 40 remain, full health", () => {
-    const g = new GameState(seededRng(7));
+    const g = new GameState(7);
     expect(g.board.activeCount).toBe(4);
     expect(g.board.remaining).toBe(40);
     expect(g.health).toBe(20);
@@ -175,37 +175,68 @@ describe("dealing", () => {
 });
 
 describe("game end and score", () => {
-  it("wins after clearing the whole dungeon, scoring remaining health", () => {
+  it("wins after clearing the whole dungeon", () => {
     const g = setup([], []);
     g.board.room = [S(2), D(3), null, null];
     g.tank(0);
     expect(g.status).toBe("playing"); // last card still to face
     g.equip(1);
     expect(g.status).toBe("won");
-    expect(g.score).toBe(18);
   });
 
-  it("adds a final potion to the score at full health", () => {
-    const g = setup([H(5)], []);
-    g.board.room = [H(5), null, null, null];
-    g.heal(0);
-    expect(g.status).toBe("won");
-    expect(g.score).toBe(25);
+  it("monsters score their value, red cards score in reverse", () => {
+    const g = setup([S(9), H(2), D(10), C(3)], [S(4)]);
+    g.tank(0); // 9
+    g.heal(1); // 12 - 2 = 10
+    g.equip(2); // 12 - 10 = 2
+    expect(g.score).toBe(21);
+    expect(cardPoints(H(10))).toBe(2);
+    expect(cardPoints(D(2))).toBe(10);
+    expect(cardPoints(C(14))).toBe(14);
   });
 
-  it("losing scores minus the monsters left in the dungeon", () => {
-    const g = setup([C(14), S(3), H(2), H(4)], [S(10), D(2)]);
+  it("score is kept when you die and is never negative", () => {
+    const g = setup([S(3), C(14), H(2), H(4)], [S(10), D(2)]);
     g.health = 5;
     g.tank(0);
+    g.tank(1);
     expect(g.status).toBe("lost");
-    expect(g.score).toBe(-13);
+    expect(g.score).toBe(17);
+  });
+
+  it("clearing every card scores the maximum", () => {
+    expect(MAX_SCORE).toBe(316);
+  });
+
+  it("the discard count excludes the weapon stack on the table", () => {
+    const g = setup([D(5), S(4), H(2), S(3)], [S(6)]);
+    g.equip(0);
+    g.attack(1);
+    g.heal(2);
+    expect(g.board.discarded).toBe(1);
+  });
+});
+
+describe("seeds", () => {
+  it("the same seed deals the same game", () => {
+    const a = new GameState(1234);
+    const b = new GameState(1234);
+    expect(a.board.room).toEqual(b.board.room);
+    expect(a.seed).toBe(1234);
+  });
+
+  it("parses numbers and hashes text", () => {
+    expect(parseSeed(" 42 ")).toBe(42);
+    expect(parseSeed("")).toBeNull();
+    expect(parseSeed("goblin")).toBe(parseSeed("goblin"));
+    expect(parseSeed("goblin")).not.toBe(parseSeed("goblins"));
   });
 });
 
 describe("opening room", () => {
   it("always contains a weapon", () => {
     for (let seed = 0; seed < 200; seed++) {
-      const g = new GameState(seededRng(seed));
+      const g = new GameState(seed);
       expect(g.board.room.some((c) => c?.suit === Suit.Diamond)).toBe(true);
     }
   });
