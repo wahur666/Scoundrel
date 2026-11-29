@@ -37,13 +37,17 @@ export class GameState {
   status: Status = "playing";
   /** Seed of the current deal; the same seed always gives the same deck. */
   seed = 0;
+  /** Easy mode: every heart heals. Fixed for the whole game; set when a game starts. */
+  easy = false;
 
-  constructor(seed?: number) {
-    this.newGame(seed);
+  constructor(seed?: number, easy = false) {
+    this.newGame(seed, easy);
   }
 
-  newGame(seed: number = randomSeed()): void {
+  newGame(seed: number = randomSeed(), easy: boolean = this.easy): void {
     this.seed = seed;
+    this.easy = easy;
+    this.board.multiHeal = easy;
     this.health = MAX_HEALTH;
     this.status = "playing";
     this.board.newGame(seededRng(seed));
@@ -98,7 +102,7 @@ export class GameState {
     if (!card) return 0;
     switch (action) {
       case "heal":
-        return this.board.healedThisRoom ? 0 : Math.min(card.value, MAX_HEALTH - this.health);
+        return this.board.canHeal ? Math.min(card.value, MAX_HEALTH - this.health) : 0;
       case "attack":
         return Math.min((this.board.weapon?.value ?? 0) - card.value, 0);
       case "tank":

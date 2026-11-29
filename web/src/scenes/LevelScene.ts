@@ -55,7 +55,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.state = new GameState(nextSeed(this.options));
+    this.state = new GameState(nextSeed(this.options), this.options.easy);
     if (import.meta.env.DEV) (window as unknown as { scoundrel: GameState }).scoundrel = this.state;
     // Lay out in 720x1280 units; the camera scales everything up to the 2x canvas.
     this.cameras.main.setZoom(RES).centerOn(WIDTH / 2, HEIGHT / 2);
@@ -205,7 +205,7 @@ export class LevelScene extends Phaser.Scene {
 
     this.healthText.setText(String(state.health));
     this.scoreText.setText(`SCORE ${state.score}`);
-    this.seedText.setText(`Seed ${this.seedLabel()}`);
+    this.seedText.setText(`Seed ${this.seedLabel()}${state.easy ? "  ·  Easy" : ""}`);
     this.hintText.setText(this.hint());
   }
 
@@ -349,7 +349,7 @@ export class LevelScene extends Phaser.Scene {
         ...board.slain.map((c, k) => ({ card: c, from: this.slainPos(k, board.slain.length), scale: ROOM_SCALE })),
       ];
       await this.hideGameOver();
-      this.state.newGame(nextSeed(this.options));
+      this.state.newGame(nextSeed(this.options), this.options.easy);
       this.weaponImage.setVisible(false);
       this.slainImages.forEach((img) => img.setVisible(false));
       await this.gather(visible);
@@ -481,7 +481,7 @@ export class LevelScene extends Phaser.Scene {
     const score = this.add
       .text(cx, cy + 10, String(state.score), { fontFamily: FONT, resolution: RES, fontSize: "84px", fontStyle: "bold", color: COLORS.text })
       .setOrigin(0.5);
-    const detail = `out of ${MAX_SCORE}  ·  seed ${this.seedLabel()}`;
+    const detail = `out of ${MAX_SCORE}  ·  seed ${this.seedLabel()}${state.easy ? "  ·  easy" : ""}`;
     const detailText = this.add
       .text(cx, cy + 78, detail, { fontFamily: FONT, resolution: RES, fontSize: "26px", color: COLORS.textDim })
       .setOrigin(0.5);

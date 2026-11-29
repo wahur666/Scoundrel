@@ -9,8 +9,8 @@ const S = (v: number) => makeCard(Suit.Spade, v);
 const C = (v: number) => makeCard(Suit.Club, v);
 
 /** A game with a hand-picked room and draw pile. */
-function setup(room: ReturnType<typeof makeCard>[], deck = [S(2), S(3), S(4), S(5)]) {
-  const g = new GameState(1);
+function setup(room: ReturnType<typeof makeCard>[], deck = [S(2), S(3), S(4), S(5)], easy = false) {
+  const g = new GameState(1, easy);
   g.board.room = [...room];
   g.board.setDeck(deck);
   return g;
@@ -73,6 +73,36 @@ describe("healing", () => {
     g.deal();
     g.heal(g.board.room.findIndex((c) => c?.key === H(4).key));
     expect(g.health).toBe(10);
+  });
+});
+
+describe("easy mode", () => {
+  it("every heart in a room heals", () => {
+    const g = setup([H(5), H(7), S(2), S(3)], undefined, true);
+    g.health = 5;
+    expect(g.preview(1, "heal")).toBe(7);
+    g.heal(0);
+    expect(g.preview(1, "heal")).toBe(7);
+    g.heal(1);
+    expect(g.health).toBe(17);
+  });
+
+  it("still caps health at 20", () => {
+    const g = setup([H(5), H(7), S(2), S(3)], undefined, true);
+    g.health = 15;
+    g.heal(0);
+    g.heal(1);
+    expect(g.health).toBe(20);
+  });
+
+  it("is kept for the next game unless changed, and normal mode is the default", () => {
+    expect(new GameState(1).easy).toBe(false);
+    const g = new GameState(1, true);
+    expect(g.board.multiHeal).toBe(true);
+    g.newGame(2);
+    expect(g.easy).toBe(true);
+    g.newGame(3, false);
+    expect(g.board.multiHeal).toBe(false);
   });
 });
 

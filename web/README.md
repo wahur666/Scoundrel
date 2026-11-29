@@ -13,7 +13,7 @@ npm run preview  # serve dist/ locally to test the PWA
 - `src/game/` holds the rules as pure TypeScript (`Board` ports `Board.cs`, `GameState` holds what lived in `Level.cs`/`ActiveCard.cs`).
 - `src/scenes/LevelScene.ts` handles layout and input. Coordinates come from `scenes/level.tscn` (720×1280).
 - `public/assets/` holds copies of the Godot card art.
-- **Options** (bottom-left button, saved in the browser): auto-deal the next room, and a fixed seed (a number or any word) to replay or share a deal. The current seed is shown in the bottom-left corner.
+- **Options** (bottom-left button, saved in the browser): auto-deal the next room, a fixed seed (a number or any word) to replay or share a deal, and **Easy mode**, where every potion heals instead of only the first one in a room (takes effect from the next game). The current seed, and "Easy" when it's on, are shown in the bottom-left corner.
 
 ## Offline / PWA
 

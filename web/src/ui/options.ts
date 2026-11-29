@@ -5,6 +5,8 @@ export interface Options {
   autoDeal: boolean;
   /** Fixed seed for every new game; empty means a random deal each time. */
   seed: string;
+  /** Easy mode: every potion heals, not only the first one in a room. Applies from the next game. */
+  easy: boolean;
 }
 
 export interface OptionsResult {
@@ -14,7 +16,7 @@ export interface OptionsResult {
 }
 
 const KEY = "scoundrel.options";
-const DEFAULTS: Options = { autoDeal: true, seed: "" };
+const DEFAULTS: Options = { autoDeal: true, seed: "", easy: false };
 
 export function loadOptions(): Options {
   try {
@@ -24,6 +26,7 @@ export function loadOptions(): Options {
       return {
         autoDeal: typeof o.autoDeal === "boolean" ? o.autoDeal : DEFAULTS.autoDeal,
         seed: typeof o.seed === "string" ? o.seed : DEFAULTS.seed,
+        easy: typeof o.easy === "boolean" ? o.easy : DEFAULTS.easy,
       };
     }
   } catch {
@@ -51,10 +54,12 @@ export function openOptions(current: Options, currentSeed: string): Promise<Opti
   const form = dialog.querySelector("form")!;
   const autoDeal = form.elements.namedItem("autoDeal") as HTMLInputElement;
   const seed = form.elements.namedItem("seed") as HTMLInputElement;
+  const easy = form.elements.namedItem("easy") as HTMLInputElement;
   const useCurrent = dialog.querySelector<HTMLButtonElement>("[data-use-current]")!;
   const currentLabel = dialog.querySelector<HTMLElement>("[data-current-seed]")!;
 
   autoDeal.checked = current.autoDeal;
+  easy.checked = current.easy;
   seed.value = current.seed;
   currentLabel.textContent = currentSeed;
   // Enter in the seed box saves (the form's first button is Cancel).
@@ -73,7 +78,7 @@ export function openOptions(current: Options, currentSeed: string): Promise<Opti
     dialog.onclose = () => {
       const action = dialog.returnValue;
       if (action !== "save" && action !== "restart") return resolve(null);
-      resolve({ options: { autoDeal: autoDeal.checked, seed: seed.value.trim() }, restart: action === "restart" });
+      resolve({ options: { autoDeal: autoDeal.checked, seed: seed.value.trim(), easy: easy.checked }, restart: action === "restart" });
     };
     dialog.returnValue = "";
     dialog.showModal();

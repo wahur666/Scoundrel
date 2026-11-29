@@ -16,6 +16,8 @@ export class Board {
   private discard: Card[] = [];
   private ran = false;
   private healed = false;
+  /** Easy mode: every heart heals, not only the first one in a room. */
+  multiHeal = false;
 
   get lastSlain(): Card | null {
     return this.slain.at(-1) ?? null;
@@ -27,6 +29,11 @@ export class Board {
 
   get healedThisRoom(): boolean {
     return this.healed;
+  }
+
+  /** Whether a heart played now would heal. */
+  get canHeal(): boolean {
+    return this.multiHeal || !this.healed;
   }
 
   get remaining(): number {
@@ -71,10 +78,10 @@ export class Board {
     }
   }
 
-  /** Returns the amount healed (0 if a heart was already used this room). */
+  /** Returns the amount healed (0 if a heart was already used this room, unless multiHeal). */
   useHeal(index: number): number {
     const card = this.take(index, (c) => c.suit === Suit.Heart, "heal");
-    if (this.healed) return 0;
+    if (!this.canHeal) return 0;
     this.healed = true;
     return card.value;
   }
