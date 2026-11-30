@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Scoundrel</title>
+    <meta name="description" content="A single-player rogue-like card game." />
+    <meta name="theme-color" content="#0f2a1f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Scoundrel" />
+    <link rel="icon" type="image/png" href="icons/favicon.png" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <style>
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: #0f2a1f;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #game { width: 100vw; height: 100vh; height: 100dvh; }
+
+      /* Loading screen: plain HTML so it shows before the game's script has loaded. */
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
+        background: radial-gradient(ellipse at 50% 42%, #2f6b4f 0%, #0f2a1f 75%);
+        color: #f3ead7;
+        font: 18px "Chakra Petch", "Segoe UI", Arial, sans-serif;
+        text-align: center;
+        transition: opacity 0.35s ease;
+      }
+      #splash.done { opacity: 0; pointer-events: none; }
+      #splash img { width: 96px; height: 96px; image-rendering: pixelated; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45)); }
+      #splash h1 { margin: 0; font-size: 40px; letter-spacing: 0.06em; text-transform: uppercase; }
+      #splash .bar { width: min(60vw, 260px); height: 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+      #splash .bar span { display: block; height: 100%; width: 5%; border-radius: 4px; background: #f2c14e; transition: width 0.2s ease; }
+      #splash p { margin: 0; color: #b9c9bd; font-size: 16px; max-width: 32ch; line-height: 1.4; }
+      #splash.error .bar { display: none; }
+      #splash.error p { color: #f3ead7; }
+      #splash button {
+        padding: 10px 18px;
+        border: 0;
+        border-radius: 10px;
+        background: #23927f;
+        color: #f3ead7;
+        font: 700 17px "Chakra Petch", "Segoe UI", Arial, sans-serif;
+        cursor: pointer;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash, #splash .bar span { transition: none; }
+      }
+
+      /* How to Play: paged guide, same panel style as Options. */
+      #tutorial {
+        width: min(92vw, 460px);
+        box-sizing: border-box;
+        padding: 22px 22px 18px;
+        border: 3px solid #f2c14e;
+        border-radius: 18px;
+        background: #17291f;
+        color: #f3ead7;
+        font: 17px/1.45 "Chakra Petch", "Segoe UI", Arial, sans-serif;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+      }
+      #tutorial::backdrop { background: rgba(0, 0, 0, 0.6); }
+      #tutorial .step-count { margin: 0; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: #b9c9bd; }
+      #tutorial h2 { margin: 2px 0 12px; font-size: 28px; color: #f2c14e; text-wrap: balance; }
+      #tutorial section p { margin: 0 0 10px; }
+      #tutorial section p:last-child { margin-bottom: 0; }
+      #tutorial .cards { display: flex; gap: 6px; justify-content: center; margin: 4px 0 14px; min-height: 96px; }
+      #tutorial .cards img { width: 68px; height: 96px; object-fit: cover; object-position: 50% 50%; image-rendering: pixelated; }
+      #tutorial .cards img.dim { opacity: 0.45; }
+      #tutorial b { color: #fff; }
+      #tutorial .dots { display: flex; gap: 6px; justify-content: center; margin: 16px 0 12px; }
+      #tutorial .dots span { width: 8px; height: 8px; border-radius: 50%; background: #3d4452; }
+      #tutorial .dots span.on { background: #f2c14e; }
+      #tutorial .nav { display: flex; gap: 8px; justify-content: space-between; }
+      #tutorial button {
+        padding: 10px 16px;
+        border: 0;
+        border-radius: 10px;
+        background: #3d4452;
+        color: #f3ead7;
+        font: 700 17px "Chakra Petch", "Segoe UI", Arial, sans-serif;
+        cursor: pointer;
+      }
+      #tutorial button:hover { filter: brightness(1.15); }
+      #tutorial button:focus-visible, #options button:focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
+      #tutorial button[data-next] { background: #23927f; margin-left: auto; }
+      #tutorial button[hidden] { display: none; }
+
+      /* Options dialog, styled to match the in-game panels. */
+      #options {
+        width: min(88vw, 420px);
+        box-sizing: border-box;
+        padding: 24px;
+        border: 3px solid #f2c14e;
+        border-radius: 18px;
+        background: #17291f;
+        color: #f3ead7;
+        font: 18px "Chakra Petch", "Segoe UI", Arial, sans-serif;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+      }
+      #options::backdrop { background: rgba(0, 0, 0, 0.6); }
+      #options h2 { margin: 0 0 18px; font-size: 30px; color: #f2c14e; }
+      #options .row { margin-bottom: 20px; }
+      #options .check { display: flex; gap: 12px; align-items: center; cursor: pointer; }
+      #options input[type="checkbox"] { width: 24px; height: 24px; accent-color: #23927f; margin: 0; }
+      #options .label { display: block; font-weight: 700; margin-bottom: 8px; }
+      #options .help { margin: 6px 0 0; font-size: 15px; color: #b9c9bd; line-height: 1.35; }
+      #options .seed { display: flex; gap: 8px; }
+      #options input[type="text"] {
+        flex: 1;
+        min-width: 0;
+        padding: 10px 12px;
+        border: 2px solid #3d4452;
+        border-radius: 10px;
+        background: #0f2a1f;
+        color: #f3ead7;
+        font: inherit;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      #options input[type="text"]:focus { outline: none; border-color: #f2c14e; }
+      #options select {
+        width: 100%;
+        padding: 10px 12px;
+        border: 2px solid #3d4452;
+        border-radius: 10px;
+        background: #0f2a1f;
+        color: #f3ead7;
+        font: inherit;
+      }
+      #options select:focus { outline: none; border-color: #f2c14e; }
+      #options button {
+        padding: 10px 14px;
+        border: 0;
+        border-radius: 10px;
+        background: #3d4452;
+        color: #f3ead7;
+        font: 700 17px "Chakra Petch", "Segoe UI", Arial, sans-serif;
+        cursor: pointer;
+      }
+      #options button:hover { filter: brightness(1.15); }
+      #options .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+      #options button[value="save"] { background: #2f6fb3; }
+      #options button[value="restart"] { background: #23927f; }
+      #options .app-line { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 16px; color: #b9c9bd; line-height: 1.35; }
+      #options button[data-install] { background: #23927f; }
+      #options .status { display: flex; gap: 8px; align-items: baseline; margin: 10px 0 0; font-size: 15px; color: #b9c9bd; line-height: 1.35; }
+      #options .status .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #5d6270; transform: translateY(1px); }
+      #options .status.ok .dot { background: #3fbf8f; }
+      #options .status.warn .dot { background: #f2c14e; }
+      /* Dialogs never grow past the screen; long content scrolls inside them. */
+      #options, #tutorial { max-height: calc(100dvh - 24px); overflow: auto; }
+
+      /*
+       * Phones turned sideways (short, wide screens). The game itself switches to its
+       * landscape table through the same media query (see watchOrientation in src/ui/theme.ts).
+       */
+      @media (orientation: landscape) and (max-height: 600px) {
+        #splash { gap: 8px; }
+        #splash img { width: 64px; height: 64px; }
+        #splash h1 { font-size: 30px; }
+
+        /* Options: settings on the left, App and Seed on the right; Cancel/Save always in view. */
+        #options { width: min(94vw, 860px); padding: 12px 22px 0; font-size: 16px; }
+        #options form { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; align-items: start; }
+        #options h2 { grid-column: 1 / -1; margin-bottom: 6px; font-size: 24px; }
+        #options .row { grid-column: 1; margin-bottom: 10px; }
+        #options .row:nth-of-type(4) { grid-column: 2; grid-row: 2 / span 2; }
+        #options .row:nth-of-type(5) { grid-column: 2; grid-row: 4 / span 2; }
+        #options .help, #options .status { font-size: 13px; }
+        #options .app-line { font-size: 14px; }
+        #options select, #options input[type="text"] { padding: 6px 10px; }
+        #options button { padding: 8px 12px; }
+        #options .actions {
+          grid-column: 1 / -1;
+          position: sticky;
+          bottom: 0;
+          margin: 0 -22px;
+          padding: 8px 22px 12px;
+          background: #17291f;
+          border-top: 1px solid #2a3d33;
+        }
+
+        /* How to Play: cards on the left, text on the right. */
+        #tutorial { width: min(94vw, 760px); padding: 14px 22px 12px; }
+        #tutorial h2 { margin-bottom: 8px; font-size: 24px; }
+        #tutorial section:has(.cards):not([hidden]) { display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: center; }
+        #tutorial section .cards { grid-row: span 2; display: grid; grid-template-columns: repeat(2, 56px); gap: 6px; margin: 0; min-height: 0; }
+        #tutorial .cards img { width: 56px; height: 80px; }
+        #tutorial section p { font-size: 16px; }
+        #tutorial .dots { margin: 10px 0 8px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+
+    <div id="splash" role="status" aria-live="polite">
+      <img src="icons/icon-192.png" alt="" width="96" height="96" />
+      <h1>Scoundrel</h1>
+      <div class="bar" aria-hidden="true"><span id="splash-bar"></span></div>
+      <p id="splash-text">Loading the dungeon…</p>
+      <button id="splash-retry" type="button" hidden>Reload</button>
+      <noscript><p>Scoundrel needs JavaScript. Turn it on and reload the page.</p></noscript>
+    </div>
+
+    <script>
+      // Runs before the game's module loads, so it can still report a failed download or start-up error.
+      (function () {
+        var el = document.getElementById("splash");
+        var bar = document.getElementById("splash-bar");
+        var text = document.getElementById("splash-text");
+        var retry = document.getElementById("splash-retry");
+        var finished = false;
+        // Same choice as src/i18n.ts: saved language, else the browser's.
+        var hu = false;
+        try { hu = localStorage.getItem("scoundrel.lang") === "hu"; if (!localStorage.getItem("scoundrel.lang")) throw 0; }
+        catch (e) { hu = /^hu/i.test(navigator.language || ""); }
+        var M = hu
+          ? { loading: "Kazamata betöltése…", failed: "A játék nem tudott elindulni. Töltsd újra.", slow: "A szokásosnál tovább tart. Ellenőrizd a kapcsolatot, és töltsd újra.", reload: "Újratöltés", art: "Néhány kártyakép nem töltődött be. Ellenőrizd a kapcsolatot, és töltsd újra." }
+          : { loading: "Loading the dungeon…", failed: "The game couldn't start. Reload to try again.", slow: "This is taking longer than usual. Check your connection and reload.", reload: "Reload", art: "Some of the card art didn't load. Check your connection and reload." };
+        document.documentElement.lang = hu ? "hu" : "en";
+        text.textContent = M.loading;
+        retry.textContent = M.reload;
+        retry.onclick = function () { location.reload(); };
+        function error(message) {
+          if (finished) return;
+          el.classList.add("error");
+          text.textContent = M[message] || message;
+          retry.hidden = false;
+        }
+        window.splash = {
+          progress: function (p) { if (!finished) bar.style.width = Math.max(5, Math.min(100, p * 100)) + "%"; },
+          error: error,
+          done: function () {
+            if (finished) return;
+            finished = true;
+            el.classList.add("done");
+            setTimeout(function () { el.remove(); }, 400);
+          },
+        };
+        window.addEventListener("error", function () { error("failed"); });
+        setTimeout(function () { error("slow"); }, 20000);
+      })();
+    </script>
+
+    <dialog id="tutorial" aria-labelledby="tutorial-title">
+      <p class="step-count" data-step-count></p>
+      <h2 id="tutorial-title" data-step-title></h2>
+      <section data-step>
+        <div class="cards"><img src="assets/cards/card_back.png" alt="" /><img src="assets/cards/card_spades_A.png" alt="" /><img src="assets/cards/card_diamonds_07.png" alt="" /><img src="assets/cards/card_hearts_05.png" alt="" /></div>
+        <p data-i18n-html="tut.1.p1"></p>
+        <p data-i18n-html="tut.1.p2"></p>
+      </section>
+      <section data-step>
+        <div class="cards"><img src="assets/cards/card_clubs_05.png" alt="" /><img src="assets/cards/card_diamonds_04.png" alt="" /><img src="assets/cards/card_hearts_06.png" alt="" /><img src="assets/cards/card_spades_09.png" alt="" class="dim" /></div>
+        <p data-i18n-html="tut.2.p1"></p>
+        <p data-i18n-html="tut.2.p2"></p>
+      </section>
+      <section data-step>
+        <div class="cards"><img src="assets/cards/card_clubs_04.png" alt="" /><img src="assets/cards/card_spades_10.png" alt="" /><img src="assets/cards/card_clubs_Q.png" alt="" /><img src="assets/cards/card_spades_A.png" alt="" /></div>
+        <p data-i18n-html="tut.3.p1"></p>
+        <p data-i18n-html="tut.3.p2"></p>
+      </section>
+      <section data-step>
+        <div class="cards"><img src="assets/cards/card_diamonds_08.png" alt="" /><img src="assets/cards/card_spades_J.png" alt="" /><img src="assets/cards/card_clubs_07.png" alt="" /><img src="assets/cards/card_spades_09.png" alt="" class="dim" /></div>
+        <p data-i18n-html="tut.4.p1"></p>
+        <p data-i18n-html="tut.4.p2"></p>
+      </section>
+      <section data-step>
+        <div class="cards"><img src="assets/cards/card_hearts_03.png" alt="" /><img src="assets/cards/card_hearts_07.png" alt="" /><img src="assets/cards/card_hearts_10.png" alt="" /></div>
+        <p data-i18n-html="tut.5.p1"></p>
+        <p data-i18n-html="tut.5.p2"></p>
+      </section>
+      <section data-step>
+        <div class="cards"><img src="assets/cards/card_spades_K.png" alt="" /><img src="assets/cards/card_clubs_A.png" alt="" /><img src="assets/cards/card_spades_Q.png" alt="" /><img src="assets/cards/card_hearts_02.png" alt="" /></div>
+        <p data-i18n-html="tut.6.p1"></p>
+        <p data-i18n-html="tut.6.p2"></p>
+      </section>
+      <section data-step>
+        <p data-i18n-html="tut.7.p1"></p>
+        <p data-i18n-html="tut.7.p2"></p>
+      </section>
+      <div class="dots" data-dots aria-hidden="true"></div>
+      <div class="nav">
+        <button type="button" data-close data-i18n="tut.skip">Skip</button>
+        <button type="button" data-back data-i18n="tut.back">Back</button>
+        <button type="button" data-next>Next</button>
+      </div>
+    </dialog>
+
+    <dialog id="options" aria-labelledby="options-title">
+      <form method="dialog">
+        <h2 id="options-title" data-i18n="opt.title">Options</h2>
+        <div class="row">
+          <label class="label" for="lang-select" data-i18n="opt.language">Language</label>
+          <select id="lang-select" name="lang">
+            <option value="en">English</option>
+            <option value="hu">Magyar</option>
+          </select>
+        </div>
+        <div class="row">
+          <label class="check">
+            <input type="checkbox" name="autoDeal" />
+            <span data-i18n="opt.autoDeal">Auto-deal the next room</span>
+          </label>
+          <p class="help" data-i18n="opt.autoDealHelp">When only one card is left, the next room is dealt for you.</p>
+        </div>
+        <div class="row">
+          <label class="check">
+            <input type="checkbox" name="easy" />
+            <span data-i18n="opt.easy">Easy mode: every potion heals</span>
+          </label>
+          <p class="help" data-i18n="opt.easyHelp">Normally only the first potion in a room heals. Starts with the next game.</p>
+        </div>
+        <div class="row" data-app>
+          <span class="label" data-i18n="opt.app">App</span>
+          <div class="app-line">
+            <button type="button" data-install hidden data-i18n="opt.install">Install app</button>
+            <span data-install-status></span>
+          </div>
+          <p class="status" data-offline-status><span class="dot"></span><span data-offline-text data-i18n="opt.checkingOffline">Checking offline play…</span></p>
+        </div>
+        <div class="row">
+          <label class="label" for="seed-input" data-i18n="opt.seed">Seed</label>
+          <div class="seed">
+            <input id="seed-input" type="text" name="seed" placeholder="Random" data-i18n-placeholder="opt.seedPlaceholder" autocomplete="off" spellcheck="false" maxlength="40" />
+            <button type="button" data-use-current data-i18n="opt.useCurrent">Use current</button>
+          </div>
+          <p class="help"><span data-i18n="opt.seedHelp"></span> <strong data-current-seed></strong></p>
+        </div>
+        <div class="actions">
+          <button value="cancel" formnovalidate data-i18n="opt.cancel">Cancel</button>
+          <button value="save" data-i18n="opt.save">Save</button>
+          <button value="restart" data-i18n="opt.saveRestart">Save &amp; New Game</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

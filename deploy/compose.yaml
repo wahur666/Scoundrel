@@ -1,0 +1,15 @@
+# Settings come from .env next to this file (copy .env.example to .env).
+services:
+  scoundrel:
+    build: .
+    image: scoundrel:latest
+    container_name: scoundrel
+    restart: unless-stopped
+    ports:
+      # Host port from .env (SCOUNDREL_PORT), 8080 if unset. The container always listens on 8080.
+      - "${SCOUNDREL_PORT:-8080}:8080"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

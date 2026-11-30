@@ -1,0 +1,172 @@
+<title>Scoundrel Balance Report</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; chart and table break out to a wider band. */
+:root {
+  --bg: #f5f6f4; --surface: #ffffff; --fg: #1c211f; --muted: #5d6762; --line: #d9ddd9;
+  --one: #2f6f5e; --multi: #a8452f; --oneSoft: #2f6f5e55; --multiSoft: #a8452f55;
+  --display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121614; --surface: #1a201d; --fg: #e4e9e5; --muted: #9aa59f; --line: #2c3430;
+  --one: #6cc2a8; --multi: #e88a6f; --oneSoft: #6cc2a866; --multiSoft: #e88a6f66; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121614; --surface: #1a201d; --fg: #e4e9e5; --muted: #9aa59f; --line: #2c3430;
+  --one: #6cc2a8; --multi: #e88a6f; --oneSoft: #6cc2a866; --multiSoft: #e88a6f66; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 64px; }
+main { max-width: 860px; margin: 0 auto; display: grid; gap: 36px; }
+.prose { max-width: 66ch; }
+h1, h2 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: 2.2rem; }
+h2 { font-size: 1.35rem; margin-bottom: 8px; }
+p { margin: 0 0 10px; }
+.lede { color: var(--muted); font-size: 1.05rem; }
+.eyebrow { font-family: var(--display); text-transform: uppercase; letter-spacing: .12em; font-size: .78rem; color: var(--muted); margin-bottom: 6px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.fact { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
+.fact b { display: block; font-family: var(--display); font-size: 1.9rem; font-variant-numeric: tabular-nums; }
+.fact span { color: var(--muted); font-size: .88rem; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 18px; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: .88rem; color: var(--muted); margin-bottom: 8px; }
+.legend i { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+.legend i.dash { border-top-style: dashed; }
+svg text { fill: var(--muted); font: 12px var(--body); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .92rem; }
+th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-family: var(--display); font-weight: 500; color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+td.ci { color: var(--muted); font-size: .82rem; }
+tr.base td { font-weight: 600; }
+.tag { font-size: .75rem; padding: 1px 7px; border-radius: 10px; border: 1px solid currentColor; }
+.tag.one { color: var(--one); } .tag.multi { color: var(--multi); }
+ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+code { font-size: .88em; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+</style>
+
+<main>
+  <header class="prose">
+    <div class="eyebrow">Web port · branch web-port · simulated</div>
+    <h1>Scoundrel Balance Report</h1>
+    <p class="lede">Win rate of the current rules, and what happens when every heart heals or when starting/max health is raised to 21–25. Every number comes from simulated games played by two computer players on the exact rules in <code>web/src/game</code>.</p>
+  </header>
+
+  <section class="facts" aria-label="Headline numbers">
+    <div class="fact"><b>57.8%</b><span>Current rules, strong player (3,000 games, ±1.8%)</span></div>
+    <div class="fact"><b>9.2%</b><span>Current rules, simple player (200,000 games, ±0.1%)</span></div>
+    <div class="fact"><b>+3.5 pts</b><span>Average win-rate gain per extra point of health (strong player)</span></div>
+    <div class="fact"><b>+9.4 pts</b><span>Gain from letting every heart heal, at 20 HP (strong player)</span></div>
+  </section>
+
+  <section class="prose">
+    <h2>Who is playing</h2>
+    <p><strong>Simple player.</strong> Looks one room ahead. It tries every way to face the room (which card to leave, in which order, weapon or barehanded) and scores the result by health, how useful the weapon still is against the monsters left in the deck, and the card left behind. The weights were tuned on 30,000 games, which lifted it from 0.5% to 9.2%. It plays like a careful beginner: it runs too often (8.5 runs a game) and usually dies in the last quarter of the deck, when the cards it ran from come back.</p>
+    <p><strong>Strong player.</strong> Uses the simple player's 6 best plans for each room, plus running. For each option it deals 48 random orderings of the cards it has not seen yet, finishes those games with the simple player, and picks the option that wins most. It counts cards and remembers which cards it ran from, but never sees the real deck order. Given more search (12 plans, 160 orderings) it reaches <strong>68.3%</strong> on the current rules (1,000 games, ±2.9%), so the ceiling for perfect play is higher still. Read the strong player's figures as a lower bound for an expert.</p>
+  </section>
+
+  <section class="panel" aria-label="Win rate chart">
+    <h2>Win rate by maximum health</h2>
+    <div class="legend">
+      <span><i style="border-color:var(--one)"></i>Strong, one heal per room (current)</span>
+      <span><i style="border-color:var(--multi)"></i>Strong, every heart heals</span>
+      <span><i class="dash" style="border-color:var(--one)"></i>Simple, one heal per room</span>
+      <span><i class="dash" style="border-color:var(--multi)"></i>Simple, every heart heals</span>
+    </div>
+    <div class="scroll"><svg id="chart" viewBox="0 0 660 330" role="img" aria-label="Line chart of win rate against max health 20 to 25" style="width:100%;min-width:460px;height:auto"></svg></div>
+  </section>
+
+  <section class="panel">
+    <h2>All variants</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Health</th><th>Healing</th><th>Strong win</th><th>±95%</th><th>Simple win</th><th>±95%</th><th>HP left on win</th><th>Runs / game</th><th>Healing wasted</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="lede" style="font-size:.85rem;margin-top:10px">Strong player: 3,000 games per row. Simple player: 200,000 games per row. Every row uses the same deals, so rows compare like for like. "HP left on win" and "Runs" and "Healing wasted" (points from hearts that healed nothing because one was already used that room) are for the strong player.</p>
+  </section>
+
+  <section class="prose">
+    <h2>What the numbers say</h2>
+    <ul>
+      <li><strong>The current game is winnable more often than not for a strong player</strong> (58–68%), and rarely for a casual one (about 9%). The gap between the two players is the real story: Scoundrel rewards planning and card counting heavily.</li>
+      <li><strong>Each extra point of health adds about 3–4 points of win rate</strong> for the strong player (57.8% → 78.9% from 20 to 25) and about 2 points for the simple player (9.2% → 19.4%). The gain shrinks slightly at the top.</li>
+      <li><strong>Letting every heart heal is worth about +9 points at 20 HP</strong>, roughly the same as starting with 23 HP. For the strong player it is worth less as health rises (+5 points at 25 HP), because there is less room to heal into. Under the current rule the strong player throws away about 3 points of healing per game; the simple player about 4.</li>
+      <li><strong>Multi-heal changes how you lose.</strong> With one heal per room, 43% of the strong player's losses happen in the last quarter of the deck. With every heart healing, losses move earlier (only 33% late), since healing between the big monsters keeps you alive to the end.</li>
+      <li>Combining both (25 HP, every heart heals) gives 83.7% for the strong player, which makes the game easy for a skilled player.</li>
+    </ul>
+  </section>
+
+  <section class="prose">
+    <h2>Recommendations</h2>
+    <ul>
+      <li><strong>Keep 20 HP and one heal per room</strong> if the game should stay a challenge for experienced players. It is the rulebook setup, and a strong player already wins more than half the time.</li>
+      <li><strong>For an easier mode,</strong> raise health to 22–23 (strong player about 67–71%, casual about 13–15%), or allow every heart to heal at 20 HP (67%). Multi-heal also removes a rule new players find confusing (a second potion that does nothing).</li>
+      <li>Avoid stacking both changes unless you want a casual mode: above 80% for a strong player.</li>
+    </ul>
+  </section>
+
+  <section class="prose">
+    <h2>Method</h2>
+    <p>The simulator lives in <code>web/sim/</code> (<code>npm run sim -- eval 200000 3000</code>). It uses a fast copy of the rules that was checked move by move against the real <code>GameState</code> on 5,000 games with no differences, including score, runs, weapon and the opening room that always holds a weapon. In the health variants, the starting health and the healing cap are both the new value. The simple player's weights were tuned for the current rules and reused for every variant, so its numbers for the variants are slightly pessimistic. Intervals are 95% normal-approximation intervals on the win rate.</p>
+  </section>
+</main>
+
+<script>
+const hp = [20, 21, 22, 23, 24, 25];
+const data = {
+  one:   { mc: [57.8, 63.17, 66.73, 71.47, 75.4, 78.93], mcCi: [1.77, 1.73, 1.69, 1.62, 1.54, 1.46], g: [9.19, 10.92, 12.81, 14.83, 17.06, 19.42], gCi: [0.13, 0.14, 0.15, 0.16, 0.16, 0.17],
+           hpWin: [10.9, 11.7, 12.2, 12.7, 13.3, 14.1], runs: [4.89, 4.95, 5.06, 5.18, 5.25, 5.37], wasted: [2.93, 2.72, 2.76, 2.77, 2.71, 2.70] },
+  multi: { mc: [67.2, 71.53, 75.57, 78.23, 82.7, 83.67], mcCi: [1.68, 1.61, 1.54, 1.48, 1.35, 1.32], g: [10.74, 12.77, 14.94, 17.42, 19.96, 22.62], gCi: [0.14, 0.15, 0.16, 0.17, 0.18, 0.18],
+           hpWin: [11.6, 12.4, 12.9, 13.8, 14.4, 15.2], runs: [4.91, 5.03, 5.10, 5.14, 5.28, 5.23], wasted: [0, 0, 0, 0, 0, 0] },
+};
+
+// table
+const rows = document.getElementById("rows");
+for (const key of ["one", "multi"]) {
+  const d = data[key];
+  hp.forEach((h, i) => {
+    const tr = document.createElement("tr");
+    if (key === "one" && h === 20) tr.className = "base";
+    const tag = key === "one" ? '<span class="tag one">one per room</span>' : '<span class="tag multi">every heart</span>';
+    tr.innerHTML = `<td>${h}${key === "one" && h === 20 ? " (current)" : ""}</td><td>${tag}</td><td>${d.mc[i].toFixed(1)}%</td><td class="ci">${d.mcCi[i].toFixed(1)}</td><td>${d.g[i].toFixed(1)}%</td><td class="ci">${d.gCi[i].toFixed(1)}</td><td>${d.hpWin[i].toFixed(1)}</td><td>${d.runs[i].toFixed(1)}</td><td>${d.wasted[i].toFixed(1)}</td>`;
+    rows.appendChild(tr);
+  });
+}
+
+// chart
+const svg = document.getElementById("chart");
+const NS = "http://www.w3.org/2000/svg";
+const L = 56, R = 630, T = 16, B = 290;
+const x = (h) => L + ((h - 20) / 5) * (R - L);
+const y = (v) => B - (v / 100) * (B - T);
+const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e; };
+for (let v = 0; v <= 100; v += 20) {
+  el("line", { x1: L, x2: R, y1: y(v), y2: y(v), stroke: "var(--line)", "stroke-width": 1, fill: "none" });
+  el("text", { x: L - 10, y: y(v) + 4, "text-anchor": "end" }, v + "%");
+}
+hp.forEach((h) => el("text", { x: x(h), y: B + 22, "text-anchor": "middle" }, h + " HP"));
+const series = [
+  { k: "one", s: "mc", color: "var(--one)", soft: "var(--oneSoft)", dash: "" },
+  { k: "multi", s: "mc", color: "var(--multi)", soft: "var(--multiSoft)", dash: "" },
+  { k: "one", s: "g", color: "var(--one)", soft: "var(--oneSoft)", dash: "6 5" },
+  { k: "multi", s: "g", color: "var(--multi)", soft: "var(--multiSoft)", dash: "6 5" },
+];
+for (const sr of series) {
+  const vals = data[sr.k][sr.s];
+  const ci = data[sr.k][sr.s + "Ci"];
+  if (sr.s === "mc") {
+    const up = hp.map((h, i) => `${x(h)},${y(vals[i] + ci[i])}`);
+    const dn = hp.map((h, i) => `${x(h)},${y(vals[i] - ci[i])}`).reverse();
+    el("polygon", { points: up.concat(dn).join(" "), fill: sr.soft, opacity: 0.45, stroke: "none" });
+  }
+  el("polyline", { points: hp.map((h, i) => `${x(h)},${y(vals[i])}`).join(" "), fill: "none", stroke: sr.color, "stroke-width": 2.5, "stroke-dasharray": sr.dash });
+  hp.forEach((h, i) => el("circle", { cx: x(h), cy: y(vals[i]), r: 3.5, fill: sr.color, stroke: "none" }));
+  el("text", { x: x(25) - 6, y: y(vals[5]) + (sr.k === "one" ? 18 : -10), "text-anchor": "end", style: `fill:${sr.color};font-weight:600` }, vals[5].toFixed(1) + "%");
+}
+el("text", { x: x(20) + 6, y: y(data.one.mc[0]) + 18, style: "fill:var(--one);font-weight:600" }, data.one.mc[0].toFixed(1) + "%");
+el("text", { x: x(20) + 6, y: y(data.multi.mc[0]) - 10, style: "fill:var(--multi);font-weight:600" }, data.multi.mc[0].toFixed(1) + "%");
+</script>
