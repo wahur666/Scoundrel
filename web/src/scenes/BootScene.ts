@@ -11,12 +11,13 @@ export class BootScene extends Phaser.Scene {
     // Card art is the last 80% of the loading bar (script and fonts are the first 20%).
     this.load.on(Phaser.Loader.Events.PROGRESS, (p: number) => window.splash?.progress(0.2 + 0.75 * p));
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, () =>
-      window.splash?.error("Some of the card art didn't load. Check your connection and reload."),
+      window.splash?.error("art"),
     );
     this.load.setPath("assets/");
     this.load.image(CARD_BACK, `cards/${CARD_BACK}.png`);
     for (const card of FULL_DECK) this.load.image(card.key, `cards/${card.key}.png`);
     this.load.image("heart", "heart.png");
+    this.load.image("title", "scoundrel.png");
   }
 
   create(): void {
@@ -25,7 +26,7 @@ export class BootScene extends Phaser.Scene {
       this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
     this.makeFelt();
-    this.scene.start("level");
+    this.scene.start("menu");
   }
 
   /** Card-table felt: radial gradient, a vignette and a little noise. */

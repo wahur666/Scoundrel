@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { Card } from "../game/cards";
 import { CardActions } from "../game/gameState";
 import { Button } from "./Button";
+import { Key, t } from "../i18n";
 import { bake, roundRect } from "./bake";
 import { ART_H, ART_W, BUTTON_COLORS, RES, ROOM_SCALE } from "./theme";
 
@@ -12,11 +13,11 @@ const BUTTON_H = 72;
 const GAP = 12;
 
 /** Order matches the VBoxContainer in active_card.tscn. */
-const ORDER: { name: ActionName; label: string }[] = [
-  { name: "heal", label: "Heal" },
-  { name: "equip", label: "Equip" },
-  { name: "attack", label: "Attack" },
-  { name: "tank", label: "Tank" },
+const ORDER: { name: ActionName; label: Key }[] = [
+  { name: "heal", label: "btn.heal" },
+  { name: "equip", label: "btn.equip" },
+  { name: "attack", label: "btn.attack" },
+  { name: "tank", label: "btn.tank" },
 ];
 
 export type SpotKind = "slot" | "shadow" | "none";
@@ -80,7 +81,7 @@ export class CardView extends Phaser.GameObjects.Container {
     this.image = scene.add.image(0, 0, "card_back").setScale(ROOM_SCALE).setVisible(false);
     this.add([this.back, this.image]);
     for (const { name, label } of ORDER) {
-      const button = new Button(scene, 0, 0, label, {
+      const button = new Button(scene, 0, 0, t(label), {
         width: BUTTON_W,
         height: BUTTON_H,
         fontSize: 32,
@@ -114,13 +115,17 @@ export class CardView extends Phaser.GameObjects.Container {
     }
   }
 
+  relabel(): void {
+    for (const { name, label } of ORDER) this.buttons.get(name)!.setLabel(t(label));
+  }
+
   hideButtons(): void {
     this.buttons.forEach((b) => b.setVisible(false));
   }
 }
 
 function subLabel(action: ActionName, delta: number): string {
-  if (action === "equip") return "new weapon";
-  if (action === "heal") return delta > 0 ? `+${delta} HP` : "no effect";
-  return delta === 0 ? "no damage" : `${delta} HP`;
+  if (action === "equip") return t("sub.newWeapon");
+  if (action === "heal") return delta > 0 ? t("sub.heal", { n: delta }) : t("sub.noEffect");
+  return delta === 0 ? t("sub.noDamage") : t("sub.damage", { n: delta });
 }

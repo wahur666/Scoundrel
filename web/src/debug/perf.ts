@@ -66,7 +66,8 @@ export function installPerf(game: Phaser.Game): void {
   const scene = () => game.scene.getScene("level") as Driven | null;
 
   const sample = (): Sample => {
-    const s = scene();
+    // Count whichever screen is showing (menu or table).
+    const s = game.scene.getScenes(true)[0] as Driven | undefined;
     const renderer = game.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
     const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     const input = s?.input as unknown as { _list?: unknown[] } | undefined;
@@ -114,7 +115,7 @@ export function installPerf(game: Phaser.Game): void {
   /** Autoplay `games` games (with runs) at `speed`x and log resource counts after each one. */
   const soak = async (games = 20, speed = 8) => {
     const s = scene();
-    if (!s) throw new Error("level scene not running");
+    if (!s || !s.state) throw new Error("start a game first (press Play), then run the soak");
     s.tweens.timeScale = speed;
     s.time.timeScale = speed;
     const rows: (Sample & { game: number; result: string })[] = [];

@@ -1,4 +1,6 @@
 import { parseSeed } from "../game/gameState";
+import { OfflineState, install, installState, offlineState } from "./pwa";
+import { Lang, lang, onLangChange, setLang, t } from "../i18n";
 
 export interface Options {
   /** Deal the next room automatically once only one card is left. */
@@ -55,9 +57,15 @@ export function openOptions(current: Options, currentSeed: string): Promise<Opti
   const autoDeal = form.elements.namedItem("autoDeal") as HTMLInputElement;
   const seed = form.elements.namedItem("seed") as HTMLInputElement;
   const easy = form.elements.namedItem("easy") as HTMLInputElement;
+  const language = form.elements.namedItem("lang") as HTMLSelectElement;
+  // The language switches straight away (and stays, even on Cancel) so the dialog itself is readable.
+  language.value = lang();
+  language.onchange = () => setLang(language.value as Lang);
   const useCurrent = dialog.querySelector<HTMLButtonElement>("[data-use-current]")!;
   const currentLabel = dialog.querySelector<HTMLElement>("[data-current-seed]")!;
 
+  void renderApp(dialog);
+  const offLang = onLangChange(() => void renderApp(dialog));
   autoDeal.checked = current.autoDeal;
   easy.checked = current.easy;
   seed.value = current.seed;
@@ -76,6 +84,7 @@ export function openOptions(current: Options, currentSeed: string): Promise<Opti
 
   return new Promise((resolve) => {
     dialog.onclose = () => {
+      offLang();
       const action = dialog.returnValue;
       if (action !== "save" && action !== "restart") return resolve(null);
       resolve({ options: { autoDeal: autoDeal.checked, seed: seed.value.trim(), easy: easy.checked }, restart: action === "restart" });
@@ -83,4 +92,58 @@ export function openOptions(current: Options, currentSeed: string): Promise<Opti
     dialog.returnValue = "";
     dialog.showModal();
   });
+}
+
+const INSTALL_TEXT = {
+  installed: "install.installed",
+  justInstalled: "install.justInstalled",
+  available: "install.available",
+  ios: "install.ios",
+  insecure: "install.insecure",
+  unavailable: "install.unavailable",
+} as const;
+
+function offlineText(s: OfflineState, online: boolean): { text: string; tone: "ok" | "warn" | "" } {
+  switch (s.kind) {
+    case "ready":
+      return { text: t(online ? "offline.ready" : "offline.readyNowOffline", { n: s.files }), tone: "ok" };
+    case "saving":
+      return { text: t("offline.saving"), tone: "warn" };
+    case "none":
+      return { text: t(online ? "offline.noneOnline" : "offline.none"), tone: "warn" };
+    case "insecure":
+      return { text: t("offline.insecure"), tone: "warn" };
+    case "unsupported":
+      return { text: t("offline.unsupported"), tone: "" };
+  }
+}
+
+/** Fill the App row: install button/state and whether the game works offline. */
+async function renderApp(dialog: HTMLDialogElement): Promise<void> {
+  const button = dialog.querySelector<HTMLButtonElement>("[data-install]")!;
+  const status = dialog.querySelector<HTMLElement>("[data-install-status]")!;
+  const offline = dialog.querySelector<HTMLElement>("[data-offline-status]")!;
+  const offlineLabel = dialog.querySelector<HTMLElement>("[data-offline-text]")!;
+
+  const showInstall = () => {
+    const state = installState();
+    button.hidden = state !== "available";
+    status.textContent = t(INSTALL_TEXT[state]);
+  };
+  showInstall();
+  button.onclick = async () => {
+    button.disabled = true;
+    await install().catch(() => false);
+    button.disabled = false;
+    showInstall();
+  };
+
+  const showOffline = async () => {
+    const { text, tone } = offlineText(await offlineState().catch((): OfflineState => ({ kind: "unsupported" })), navigator.onLine);
+    offlineLabel.textContent = text;
+    offline.className = `status ${tone}`;
+  };
+  await showOffline();
+  // While the dialog is open, follow the service worker finishing its download.
+  const timer = setInterval(() => (dialog.open ? void showOffline() : clearInterval(timer)), 1500);
 }

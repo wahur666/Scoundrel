@@ -45,6 +45,7 @@ export const LAYOUT = {
   weaponLabelY: 752,
   weapon: { x: 98, y: 890 },
   discard: { x: 616, y: 890 },
-  options: { x: 200, y: 1150 },
-  newGame: { x: 470, y: 1150 },
+  menu: { x: 125, y: 1150 },
+  options: { x: 345, y: 1150 },
+  newGame: { x: 580, y: 1150 },
 };

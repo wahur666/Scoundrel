@@ -42,18 +42,24 @@ export class Button extends Phaser.GameObjects.Container {
       .setAlpha(0.9);
     this.add([this.bg, this.label, this.sub]);
     this.setSize(opts.width, opts.height);
+    fitWidth(this.label, opts.width - 18);
 
     // Container hit tests are offset by its display origin (half its size), so the rect starts at 0,0.
     const hit = new Phaser.Geom.Rectangle(0, 0, opts.width, opts.height);
     this.setInteractive({ hitArea: hit, hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
     this.on("pointerover", () => ((this.hovered = true), this.draw()));
     this.on("pointerout", () => ((this.hovered = false), (this.pressed = false), this.draw()));
-    this.on("pointerdown", () => ((this.pressed = true), this.draw()));
+    this.on("pointerdown", () => {
+      if (document.querySelector("dialog[open]")) return;
+      this.pressed = true;
+      this.draw();
+    });
     this.on("pointerup", () => {
       const wasPressed = this.pressed;
       this.pressed = false;
       this.draw();
-      if (wasPressed && this.enabled) opts.onClick();
+      // An open HTML dialog sits on top of the canvas; never act on a press meant for it.
+      if (wasPressed && this.enabled && !document.querySelector("dialog[open]")) opts.onClick();
     });
     this.draw();
     scene.add.existing(this);
@@ -61,11 +67,13 @@ export class Button extends Phaser.GameObjects.Container {
 
   setLabel(text: string): this {
     this.label.setText(text);
+    fitWidth(this.label, this.opts.width - 18);
     return this;
   }
 
   setSub(text: string): this {
     this.sub.setText(text);
+    fitWidth(this.sub, this.opts.width - 14);
     this.draw();
     return this;
   }
@@ -90,6 +98,12 @@ export class Button extends Phaser.GameObjects.Container {
     this.sub.setY(press + h * 0.25).setVisible(hasSub);
     this.setAlpha(this.enabled ? 1 : 0.38);
   }
+}
+
+/** Shrink a text (never grow it) so it fits `max` units wide. Longer translations stay inside their box. */
+export function fitWidth(text: Phaser.GameObjects.Text, max: number): void {
+  text.setScale(1);
+  if (text.width > max) text.setScale(max / text.width);
 }
 
 type Look = "normal" | "hover" | "pressed";
