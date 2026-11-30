@@ -5,7 +5,7 @@ import { Button, fitWidth } from "../ui/Button";
 import { onLangChange, t, tCount } from "../i18n";
 import { ActionName, CardView, Spot } from "../ui/CardView";
 import { Options, loadOptions, nextSeed, openOptions, saveOptions } from "../ui/options";
-import { BUTTON_COLORS, COLORS, FONT, HEIGHT, LAYOUT, PILE_SCALE, RES, ROOM_SCALE, WIDTH } from "../ui/theme";
+import { BUTTON_COLORS, COLORS, FONT, LAYOUT, PILE_SCALE, RES, ROOM_SCALE } from "../ui/theme";
 
 type Point = { x: number; y: number };
 
@@ -58,6 +58,8 @@ export class LevelScene extends Phaser.Scene {
   private optionsButton!: Button;
   private newGameButton!: Button;
   private overlay?: Phaser.GameObjects.Container;
+  private felt!: Phaser.GameObjects.Image;
+  private versionText!: Phaser.GameObjects.Text;
   /** Set by the menu: start a new game when this scene wakes up. */
   newGameOnWake = false;
 
@@ -77,9 +79,8 @@ export class LevelScene extends Phaser.Scene {
   create(): void {
     this.state = new GameState(nextSeed(this.options), this.options.easy);
     if (import.meta.env.DEV) (window as unknown as { scoundrel: GameState }).scoundrel = this.state;
-    // Lay out in 720x1280 units; the camera scales everything up to the 2x canvas.
-    this.cameras.main.setZoom(RES).centerOn(WIDTH / 2, HEIGHT / 2);
-    this.add.image(0, 0, "felt").setOrigin(0);
+    // Positions are in layout units (720x1280 upright, 1440x810 sideways); the camera zooms by RES.
+    this.felt = this.add.image(0, 0, "felt").setOrigin(0);
     this.deckSpot = new Spot(this, LAYOUT.deck.x, LAYOUT.deck.y, PILE_SCALE);
     this.discardSpot = new Spot(this, LAYOUT.discard.x, LAYOUT.discard.y, ROOM_SCALE);
     this.weaponSpot = new Spot(this, LAYOUT.weapon.x, LAYOUT.weapon.y, ROOM_SCALE);
@@ -92,12 +93,12 @@ export class LevelScene extends Phaser.Scene {
     const bottom = { height: 76, fontSize: 32, color: BUTTON_COLORS.neutral };
     this.menuButton = new Button(this, LAYOUT.menu.x, LAYOUT.menu.y, "", {
       ...bottom,
-      width: 190,
+      width: 220,
       onClick: () => this.toMenu(),
     });
     this.optionsButton = new Button(this, LAYOUT.options.x, LAYOUT.options.y, "", {
       ...bottom,
-      width: 210,
+      width: 220,
       onClick: () => void this.showOptions(),
     });
     this.newGameButton = new Button(this, LAYOUT.newGame.x, LAYOUT.newGame.y, "", {
@@ -106,10 +107,13 @@ export class LevelScene extends Phaser.Scene {
       onClick: () => void this.newGame(),
     });
     const footer = { fontFamily: FONT, resolution: RES, fontSize: "22px", color: COLORS.textDim };
-    this.seedText = this.add.text(16, HEIGHT - 14, "", footer).setOrigin(0, 1).setAlpha(0.8);
-    this.add.text(WIDTH - 16, HEIGHT - 14, `v${__APP_VERSION__}`, footer).setOrigin(1, 1).setAlpha(0.6);
+    this.seedText = this.add.text(0, 0, "", footer).setOrigin(0, 1).setAlpha(0.8);
+    this.versionText = this.add.text(0, 0, `v${__APP_VERSION__}`, footer).setOrigin(1, 1).setAlpha(0.6);
 
     this.relabel();
+    this.applyLayout();
+    // Rotating the phone (or resizing the window past square) swaps LAYOUT and resizes the game.
+    this.scale.on(Phaser.Scale.Events.RESIZE, () => this.applyLayout());
     onLangChange(() => {
       this.relabel();
       this.refresh();
@@ -182,7 +186,7 @@ export class LevelScene extends Phaser.Scene {
       .setShadow(0, 2, "rgba(0,0,0,0.5)", 0);
 
     this.hintText = this.add
-      .text(WIDTH / 2, LAYOUT.hint.y, "", { fontFamily: FONT, resolution: RES, fontSize: "30px", color: COLORS.text })
+      .text(LAYOUT.hint.x, LAYOUT.hint.y, "", { fontFamily: FONT, resolution: RES, fontSize: "30px", color: COLORS.text })
       .setOrigin(0.5)
       .setShadow(0, 2, "rgba(0,0,0,0.5)", 0);
   }
@@ -195,10 +199,10 @@ export class LevelScene extends Phaser.Scene {
 
   private createWeaponArea(): void {
     const labelStyle = { fontFamily: FONT, resolution: RES, fontSize: "26px", fontStyle: "bold", color: COLORS.textDim };
-    this.weaponSlainLabel = this.add.text(LAYOUT.weapon.x - 73, LAYOUT.weaponLabelY, "", labelStyle).setOrigin(0, 0.5);
+    this.weaponSlainLabel = this.add.text(LAYOUT.weaponLabel.x, LAYOUT.weaponLabel.y, "", labelStyle).setOrigin(0, 0.5);
     this.weaponImage = this.add.image(LAYOUT.weapon.x, LAYOUT.weapon.y, CARD_BACK).setScale(ROOM_SCALE);
     this.weaponInfo = this.add
-      .text(LAYOUT.weapon.x - 73, LAYOUT.weapon.y + 130, "", { fontFamily: FONT, resolution: RES, fontSize: "26px", color: COLORS.text })
+      .text(LAYOUT.weaponInfo.x, LAYOUT.weaponInfo.y, "", { fontFamily: FONT, resolution: RES, fontSize: "26px", color: COLORS.text })
       .setOrigin(0, 0.5);
 
     const { x, y } = LAYOUT.discard;
@@ -209,8 +213,53 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private slainPos(index: number, count: number): Point {
-    const spacing = Math.min(58, 330 / Math.max(count, 1));
+    const spacing = Math.min(58, LAYOUT.slainSpan / Math.max(count, 1));
     return { x: LAYOUT.weapon.x + (index + 1) * spacing, y: LAYOUT.weapon.y + (index + 1) * 4 };
+  }
+
+  /** Move everything to the current LAYOUT (on create and whenever the orientation changes). */
+  private applyLayout(): void {
+    const L = LAYOUT;
+    this.cameras.main.setSize(L.width * RES, L.height * RES).setZoom(RES).centerOn(L.width / 2, L.height / 2);
+    this.felt.setTexture(L.landscape ? "felt-landscape" : "felt");
+
+    const { deck } = L;
+    this.deckImages.forEach((img, k) => img.setPosition(deck.x - k * 3, deck.y - k * 3));
+    this.deckLabel.setPosition(deck.x, deck.y - 22);
+    this.deckCount.setPosition(deck.x, deck.y + 14);
+    this.runButton.setPosition(L.runButton.x, L.runButton.y);
+    this.dealButton.setPosition(L.dealButton.x, L.dealButton.y);
+
+    const { heart } = L;
+    const k = L.heartSize / 300;
+    this.heart.setPosition(heart.x, heart.y).setDisplaySize(L.heartSize, L.heartSize);
+    this.healthText.setPosition(heart.x, heart.y - 10 * k);
+    this.healthLabel.setPosition(heart.x, heart.y + 72 * k);
+    this.scoreText.setPosition(heart.x, heart.y + 112 * k);
+    this.hintText.setPosition(L.hint.x, L.hint.y);
+
+    this.cards.forEach((c, i) => c.setPosition(L.slotX(i), L.roomY));
+    this.weaponSlainLabel.setPosition(L.weaponLabel.x, L.weaponLabel.y);
+    this.weaponImage.setPosition(L.weapon.x, L.weapon.y);
+    this.weaponSpot.setPosition(L.weapon.x, L.weapon.y);
+    this.weaponInfo.setPosition(L.weaponInfo.x, L.weaponInfo.y);
+    this.discardImage.setPosition(L.discard.x, L.discard.y);
+    this.discardSpot.setPosition(L.discard.x, L.discard.y);
+    this.discardLabel.setPosition(L.discard.x, L.discard.y - 24);
+    this.discardCount.setPosition(L.discard.x, L.discard.y + 14);
+
+    this.menuButton.setPosition(L.menu.x, L.menu.y);
+    this.optionsButton.setPosition(L.options.x, L.options.y);
+    this.newGameButton.setPosition(L.newGame.x, L.newGame.y);
+    this.seedText.setPosition(L.seed.x, L.seed.y);
+    this.versionText.setPosition(L.version.x, L.version.y);
+
+    if (this.state) this.refresh();
+    if (this.overlay) {
+      this.overlay.destroy();
+      this.overlay = undefined;
+      this.showGameOver();
+    }
   }
 
   private slotPos(i: number): Point {
@@ -256,13 +305,13 @@ export class LevelScene extends Phaser.Scene {
     }
     this.renderSlain(board.slain);
     this.weaponInfo.setText(this.weaponText());
-    fitWidth(this.weaponInfo, WIDTH - 50);
+    fitWidth(this.weaponInfo, LAYOUT.landscape ? 600 : LAYOUT.width - 50);
 
     this.healthText.setText(String(state.health));
     this.scoreText.setText(t("table.score", { n: state.score }));
     this.seedText.setText(t("table.seed", { seed: this.seedLabel() }) + (state.easy ? `  ·  ${t("table.easyTag")}` : ""));
     this.hintText.setText(this.hint());
-    fitWidth(this.hintText, WIDTH - 40);
+    fitWidth(this.hintText, LAYOUT.landscape ? 1000 : LAYOUT.width - 40);
   }
 
   private renderSlain(slain: Card[]): void {
@@ -528,10 +577,10 @@ export class LevelScene extends Phaser.Scene {
   private showGameOver(): void {
     const { state } = this;
     const won = state.status === "won";
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2 - 40;
+    const cx = LAYOUT.width / 2;
+    const cy = LAYOUT.height / 2 - 40;
 
-    const dim = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x000000, 0.6).setOrigin(0).setInteractive();
+    const dim = this.add.rectangle(0, 0, LAYOUT.width, LAYOUT.height, 0x000000, 0.6).setOrigin(0).setInteractive();
     const panel = this.add.graphics();
     panel.fillStyle(0x000000, 0.35).fillRoundedRect(cx - 270, cy - 220 + 10, 540, 440, 22);
     panel.fillStyle(0x17291f, 1).fillRoundedRect(cx - 270, cy - 220, 540, 440, 22);

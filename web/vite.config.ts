@@ -21,7 +21,7 @@ export default defineConfig({
         start_url: "./",
         scope: "./",
         display: "standalone",
-        orientation: "portrait",
+        orientation: "any",
         background_color: "#0f2a1f",
         theme_color: "#0f2a1f",
         categories: ["games"],

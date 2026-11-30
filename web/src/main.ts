@@ -6,7 +6,7 @@ import { translateDom } from "./i18n";
 import { BootScene } from "./scenes/BootScene";
 import { LevelScene } from "./scenes/LevelScene";
 import { MenuScene } from "./scenes/MenuScene";
-import { HEIGHT, RES, WIDTH } from "./ui/theme";
+import { LAYOUT, RES, watchOrientation } from "./ui/theme";
 import { installPerf } from "./debug/perf";
 
 async function start(): Promise<void> {
@@ -22,8 +22,8 @@ async function start(): Promise<void> {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game",
-    width: WIDTH * RES,
-    height: HEIGHT * RES,
+    width: LAYOUT.width * RES,
+    height: LAYOUT.height * RES,
     backgroundColor: "#0f2a1f",
     // Smooth scaling for text; card textures opt into NEAREST in BootScene.
     antialias: true,
@@ -37,6 +37,8 @@ async function start(): Promise<void> {
     scene: [BootScene, MenuScene, LevelScene],
   });
   installPerf(game);
+  // Turning the phone (or a wide window): resize the game; scenes re-lay out on the resize event.
+  watchOrientation((layout) => game.scale.setGameSize(layout.width * RES, layout.height * RES));
 }
 
 start().catch((e: unknown) => {
