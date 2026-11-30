@@ -3,3 +3,4 @@ dist/
 sim/dist/
 sim/*.log
 sim-results.json
+dist-deploy/

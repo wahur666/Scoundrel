@@ -4,4 +4,5 @@
 .idea/
 # Built game and packed bundle (npm run deploy in web/)
 /deploy/site/
-/scoundrel-deploy.tar.gz
+/scoundrel-*.tar.gz
+/deploy/.env
